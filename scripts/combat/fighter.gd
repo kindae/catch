@@ -13,6 +13,8 @@ const GRAVITY := 24.0
 const DT := 1.0 / 60.0
 const BUFFER := 8
 const PARRY_WINDOW := 6
+const WALK_ACCEL := 16.0
+const WALK_DECEL := 22.0
 
 static var ULT_MOVE: MoveData
 
@@ -54,6 +56,7 @@ var push_frames := 0
 var mash := 0
 var infinite_energy := false
 var last_damage := 0.0
+var walk_vel := Vector3.ZERO
 
 # --- État exposé au rendu
 var anim: StringName = &"idle"
@@ -183,6 +186,8 @@ func _consume(a: StringName) -> bool:
 	return false
 
 func _enter(s: int, anim_id: StringName) -> void:
+	if s != S.IDLE and s != S.WALK:
+		walk_vel = Vector3.ZERO
 	state = s
 	sframe = 0
 	anim = anim_id
@@ -330,13 +335,18 @@ func _neutral() -> void:
 		_enter(S.BLOCK, &"block")
 		return
 	var d := cmd.dir
+	var target_v := Vector3.ZERO
 	if d.length() > 0.2:
 		var f := fwd()
 		var r := right()
 		var along := d.dot(f)
 		var side := d.dot(r)
-		var v := f * along * (data.walk_speed if along > 0.0 else data.back_speed) + r * side * data.side_speed
-		position += v * speed_mult() * DT
+		target_v = (f * along * (data.walk_speed if along > 0.0 else data.back_speed) + r * side * data.side_speed) * speed_mult()
+	# accélération / décélération : départs et arrêts moins secs
+	walk_vel = walk_vel.move_toward(target_v, (WALK_ACCEL if target_v != Vector3.ZERO else WALK_DECEL) * DT)
+	position += walk_vel * DT
+	if d.length() > 0.2:
+		var along := d.dot(fwd())
 		state = S.WALK
 		var a := &"walk_f" if along > 0.35 else (&"walk_b" if along < -0.35 else &"side")
 		_set_loop_anim(a)

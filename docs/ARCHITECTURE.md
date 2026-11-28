@@ -34,6 +34,26 @@
 - Le rendu interpole entre deux ticks logiques (`FighterRig`), ce qui garde l'image fluide en
   ralenti (`Engine.time_scale`) ou à 30 FPS.
 
+## Animation hybride (modèle CC0)
+
+`SkinnedBody` (`scripts/visual/skinned_body.gd`) anime le mannequin CC0 de Quaternius de deux façons :
+
+1. **Clips réels** (`SkinnedBody.CLIPS`) : garde, marche (haut du corps gardé en garde par
+   masque d'os), direct, crochet, réactions, chute K.O., saut, sort, danse. Pour les frappes,
+   l'instant d'impact du clip est **détecté automatiquement** (main la plus en avant) puis recalé
+   sur startup / active / recovery du coup : l'image et la hitbox restent synchrones.
+   La cadence de marche suit la vitesse du combattant (pas de pieds qui glissent).
+2. **Retargeting des poses procédurales** (`SkinnedBody.RETARGET`) pour ce que la bibliothèque
+   ne contient pas (coups de pied, prises, projections, transformation, tombé, relevé…) : les
+   deux squelettes sont mis en correspondance en pose T, puis chaque rotation globale d'une
+   articulation procédurale est convertie en rotation d'os.
+
+Les transitions entre les deux sources sont fondues (slerp par os, 0,1 s). Les animations
+procédurales utilisent une spline cardinale (vitesse continue entre les clés).
+Le costume est peint par `skin_body.gdshader` selon des régions calculées à partir des poids
+des os ; yeux, sourcils, bandeau et collier sont attachés aux os (`BoneAttachment3D`).
+L'option `Settings.use_skinned_models` permet de revenir aux modèles procéduraux.
+
 ## Ajouter un combattant
 
 1. Créer `scripts/fighters/<nom>.gd` avec `static func create() -> FighterData` (voir `mokonzi.gd`).

@@ -37,6 +37,9 @@ var _aura_particles: CPUParticles3D
 var _blob: MeshInstance3D
 var _glb_skeleton: Skeleton3D
 var _glb_map: Dictionary = {}
+## Corps skinné (modèle libre de droits) ; null = modèle procédural.
+var skinned: SkinnedBody
+var _no_meshes := false
 # lissage visuel entre deux ticks logiques (60 Hz) : fluide en ralenti et à >60 FPS
 var _xf_prev := Transform3D()
 var _xf_cur := Transform3D()
@@ -50,8 +53,16 @@ func setup(f, d: FighterData, costume_index: int) -> void:
 	data = d
 	costume = d.costume(costume_index)
 	_make_materials()
-	if d.model_scene_path != "" and ResourceLoader.exists(d.model_scene_path):
-		_build_glb(d.model_scene_path)
+	if d.model_scene_path != "" and ResourceLoader.exists(d.model_scene_path) and Settings.use_skinned_models:
+		# squelette procédural invisible (source des poses) + corps skinné
+		_no_meshes = true
+		_build_procedural()
+		_no_meshes = false
+		skinned = SkinnedBody.new()
+		add_child(skinned)
+		if not skinned.setup(self, d.model_scene_path, d, costume):
+			skinned.queue_free()
+			skinned = null
 	else:
 		_build_procedural()
 		# fusion des pièces rigides de chaque articulation (moins de draw calls)
@@ -108,6 +119,8 @@ func _joint(name: StringName, parent: Node3D, pos: Vector3) -> Node3D:
 	return j
 
 func _mesh(parent: Node3D, mesh: Mesh, mat: Material, pos := Vector3.ZERO, rot := Vector3.ZERO, scl := Vector3.ONE) -> MeshInstance3D:
+	if _no_meshes:
+		return null
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.material_override = mat
@@ -385,6 +398,8 @@ func _update_pose(dt: float) -> void:
 		if w < 1.0:
 			p = _snap_pos.lerp(p, w)
 		joints[&"pelvis"].position = _pelvis_base + p * data.height
+	if skinned:
+		skinned.update(anim_id, fr, fighter.anim_marks, pose, dt)
 	if _glb_skeleton:
 		for j in _glb_map:
 			var e2: Vector3 = pose.get(j, Vector3.ZERO)
@@ -398,6 +413,8 @@ func _update_effects(dt: float) -> void:
 	for m in _all_mats:
 		(m as ShaderMaterial).set_shader_parameter("flash", _flash)
 	mat_skin.set_shader_parameter("glow", _aura_level)
+	if skinned:
+		skinned.set_effects(_flash, _aura_level, mat_aura if (_aura_level > 0.01 and Settings.profile().aura_shell) else null)
 	var use_shell: bool = Settings.profile().aura_shell
 	var want_pass: Material = mat_aura if (_aura_level > 0.01 and use_shell) else null
 	if mat_skin.next_pass != want_pass:
@@ -420,6 +437,8 @@ func _update_effects(dt: float) -> void:
 
 ## Position mondiale d'une articulation (pour les effets).
 func joint_global(name: StringName) -> Vector3:
+	if skinned:
+		return skinned.bone_global(name)
 	if joints.has(name):
 		return (joints[name] as Node3D).global_position
 	return global_position + Vector3(0, 1.2, 0)

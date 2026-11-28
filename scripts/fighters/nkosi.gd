@@ -16,6 +16,7 @@ static func create() -> FighterData:
 	d.defense_mult = 1.05
 	d.jump_velocity = 7.2
 	d.stat_display = {"puissance": 3, "vitesse": 5, "défense": 2, "mystique": 4}
+	d.model_scene_path = "res://assets/characters/ual/ual_mannequin.glb"
 	d.height = 0.98
 	d.bulk = 0.9
 	d.skin_color = Color(0.42, 0.26, 0.16)

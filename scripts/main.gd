@@ -800,6 +800,7 @@ func _start_benchmark(args: PackedStringArray) -> void:
 		"video_mem_mb": Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0,
 		"viewport": get_viewport().get_visible_rect().size,
 		"geometry_nodes": _count_geometry(_match),
+		"skinned_anim_us_per_fighter_frame": float(SkinnedBody.stat_us) / maxf(1, SkinnedBody.stat_calls),
 		"objects_3d": get_viewport().get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_OBJECTS_IN_FRAME),
 		"draw_calls_3d": get_viewport().get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME),
 		"draw_calls_shadows": get_viewport().get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME),
@@ -826,6 +827,64 @@ func _count_geometry(n: Node) -> Dictionary:
 		stack.append_array(x.get_children())
 	return c
 
+## Galerie de poses : --anims=idle:0,jab:6,... --fighter=mokonzi
+func _gallery(args: PackedStringArray) -> void:
+	var list := "idle:0,walk_f:10,jab:7,cross:9,kick_mid:11,kick_high:14,hit_high:6,block:0"
+	var fid := &"mokonzi"
+	for a in args:
+		if a.begins_with("--anims="):
+			list = a.split("=")[1]
+		elif a.begins_with("--fighter="):
+			fid = StringName(a.split("=")[1])
+	var stage := Node3D.new()
+	add_child(stage)
+	var we := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.16, 0.17, 0.2)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.5, 0.5, 0.55)
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	we.environment = env
+	stage.add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-40, 30, 0)
+	sun.light_energy = 1.3
+	stage.add_child(sun)
+	var floor_mi := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(30, 30)
+	floor_mi.mesh = pm
+	stage.add_child(floor_mi)
+	var items := list.split(",")
+	var n := items.size()
+	var spacing := 1.25
+	for i in n:
+		var parts := items[i].split(":")
+		var act := PreviewActor.new()
+		stage.add_child(act)
+		act.position = Vector3((i - (n - 1) / 2.0) * spacing, 0, 0)
+		act.rotation_degrees.y = 150
+		act.show_fighter(Roster.by_id(fid), 0)
+		act.set_process(false)
+		act.anim = StringName(parts[0])
+		act.anim_frame = float(parts[1])
+		for mv in Roster.by_id(fid).moves.values():
+			if (mv as MoveData).anim == act.anim:
+				act.anim_marks = Vector3i(mv.startup, mv.startup + mv.active, mv.total_frames())
+		var l := Label3D.new()
+		l.text = items[i]
+		l.font_size = 48
+		l.pixel_size = 0.004
+		l.position = act.position + Vector3(0, 2.15, 0)
+		stage.add_child(l)
+	var cam := Camera3D.new()
+	stage.add_child(cam)
+	cam.fov = 30
+	cam.position = Vector3(0, 1.3, n * spacing * 0.85 + 1.0)
+	cam.look_at(Vector3(0, 1.0, 0))
+	cam.current = true
+
 ## --shot=<scène> [--advance=ticks] [--frames=n] [--out=fichier] : captures d'écran.
 func _shot_mode(args: PackedStringArray) -> void:
 	var what := "fight"
@@ -846,6 +905,8 @@ func _shot_mode(args: PackedStringArray) -> void:
 	Settings.adaptive_resolution = false
 	Settings.apply()
 	match what:
+		"gallery":
+			_gallery(args)
 		"menu":
 			_show_main_menu()
 		"select":
