@@ -106,3 +106,26 @@ pas pu être testé faute de modèle.**
 4. Ajouter les combattants 3 et 4 (Kimbangu : invocation d'esprit ; Mamba : augmentation de puissance).
 5. Deuxième arène (Marché congolais) avec lightmaps.
 6. Mode Carrière.
+
+## 6. Mise à jour v0.2.0 — modèles libres de droits et mouvements
+
+- Corps des combattants : mannequin riggé de l'**Universal Animation Library (Quaternius, CC0)**,
+  habillé par shader (costumes wax, bottes, masque, peintures corporelles) et accessoires attachés.
+- Animations réelles pour la garde, la marche, le direct, le crochet, les réactions, la chute K.O.,
+  le saut, le sort et la danse ; poses procédurales retransférées pour le reste.
+- Interpolation par spline cardinale (fin de l'effet « robot ») et accélération à la marche.
+
+Mesures (même serveur sans GPU, renderer Compatibility, 1280×720) :
+
+| Profil | Draw calls v0.1 → v0.2 | Triangles v0.2 | Coût animation par combattant |
+|---|---|---|---|
+| Faible | 139 → 87 | 50 k | ≈ 0,18 ms / frame (x86) |
+| Moyen | 213 → 124 | 93 k | ≈ 0,18 ms / frame (x86) |
+
+Le coût d'animation (GDScript) est la nouvelle dépense CPU principale ; sur un téléphone
+d'entrée de gamme il pourrait atteindre 1 à 2 ms pour les deux combattants. Piste d'optimisation
+si nécessaire : `AnimationTree` natif pour les clips et retargeting limité aux os utilisés.
+
+Limites : la bibliothèque ne contient pas de coups de pied ni de prises (ils restent
+procéduraux) ; le visage du mannequin est neutre (yeux et sourcils ajoutés) ; les deux combattants
+partagent le même corps, différencié par taille, carrure, peau, tenue et accessoires.

@@ -36,6 +36,8 @@ var touch_opacity := 0.65
 var touch_scale := 1.0
 var force_touch := false
 var vibration := true
+## Modèles 3D skinnés (CC0) au lieu des modèles procéduraux.
+var use_skinned_models := true
 
 ## Échelle 3D courante (ajustée dynamiquement par la résolution adaptative).
 var current_scale := 0.8
@@ -89,7 +91,7 @@ func _apply_audio() -> void:
 func save() -> void:
 	var c := ConfigFile.new()
 	for k in ["quality", "eco_mode", "adaptive_resolution", "show_fps", "show_hitboxes", "difficulty",
-			"master_volume", "music_volume", "sfx_volume", "touch_opacity", "touch_scale", "force_touch", "vibration"]:
+			"master_volume", "music_volume", "sfx_volume", "touch_opacity", "touch_scale", "force_touch", "vibration", "use_skinned_models"]:
 		c.set_value("settings", k, get(k))
 	c.save(PATH)
 

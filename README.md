@@ -6,23 +6,25 @@ mise en scène spectaculaire (finitions sans gore), pouvoirs mystiques et transf
 le tout dans l'univers du catch populaire de Kinshasa.
 
 > Aucun personnage, animation, musique ou ressource d'un jeu existant n'est utilisé.
-> Modèles, animations, textures, sons et musique sont **générés par le code** du projet.
+> Le corps des combattants et une partie des animations proviennent de la bibliothèque libre
+> **Universal Animation Library de Quaternius (CC0, domaine public)** — voir [`CREDITS.md`](CREDITS.md).
+> Costumes, peintures, accessoires, autres animations, sons et musique sont générés par le code.
 
 ## 📱 Télécharger l'APK de test
 
-**[⬇️ catch243-v0.1.0-arm64.apk](apk/catch243-v0.1.0-arm64.apk?raw=1)** (26 Mo, Android 5.0+, téléphones 64 bits ARM)
+**[⬇️ catch243-v0.2.0-arm64.apk](apk/catch243-v0.2.0-arm64.apk?raw=1)** (26 Mo, Android 5.0+, téléphones 64 bits ARM)
 
 Installation : télécharger le fichier sur le téléphone, l'ouvrir, puis autoriser
 « Installer des applications inconnues » pour le navigateur ou le gestionnaire de fichiers.
 Il s'agit d'une version de test signée avec une clé de debug.
 
-Version actuelle : **0.1.0 — premier prototype jouable** (voir [`docs/RAPPORT_PROTOTYPE.md`](docs/RAPPORT_PROTOTYPE.md)).
+Version actuelle : **0.2.0 — corps CC0 et animations réelles** (voir [`docs/RAPPORT_PROTOTYPE.md`](docs/RAPPORT_PROTOTYPE.md)).
 
 ## Contenu du prototype
 
 | Élément demandé | État |
 |---|---|
-| 2 combattants 3D (Mokonzi, Nkosi) | ✅ modèles articulés procéduraux, 3 tenues chacun |
+| 2 combattants 3D (Mokonzi, Nkosi) | ✅ corps skinné CC0 habillé par shader (short wax, bottes, masque, peintures), 3 tenues chacun |
 | Arène : ring populaire de Kinshasa | ✅ ring aux couleurs du drapeau, foule animée, guirlandes, portique |
 | Caméra dynamique | ✅ suivi, distance adaptative, recentrage en prise, plans cinématiques, ralentis |
 | Commandes tactiles | ✅ joystick flottant + 8 boutons multi-touch, vibrations |
@@ -35,7 +37,7 @@ Version actuelle : **0.1.0 — premier prototype jouable** (voir [`docs/RAPPORT_
 | IA simple | ✅ 4 niveaux (Facile, Normal, Difficile, Maître) |
 | Victoire / défaite | ✅ manches, chrono, K.O., tombé (1-2-3), temps écoulé, écran de résultats |
 | Bonus | garde, contre (parade), contre-attaque après esquive, immobilisation, ultime + technique de finition, entraînement, tournoi, survie, déblocage de tenues |
-| APK de test | ✅ [`apk/catch243-v0.1.0-arm64.apk`](apk/catch243-v0.1.0-arm64.apk?raw=1) (arm64-v8a, signé debug) |
+| APK de test | ✅ [`apk/catch243-v0.2.0-arm64.apk`](apk/catch243-v0.2.0-arm64.apk?raw=1) (arm64-v8a, signé debug) |
 
 ## Lancer le projet
 
@@ -71,7 +73,7 @@ godot --path . -- --shot=fight --advance=240 --out=capture.png   # capture d'éc
 
 Le fichier `export_presets.cfg` contient deux préréglages :
 
-- **Android APK arm64** (debug, publié dans `apk/`) : `godot --headless --path . --export-debug "Android APK arm64" apk/catch243-v0.1.0-arm64.apk`
+- **Android APK arm64** (debug, publié dans `apk/`) : `godot --headless --path . --export-debug "Android APK arm64" apk/catch243-v0.2.0-arm64.apk`
 - **Android APK** (debug universel arm64 + armv7, 52 Mo, non versionné) : `godot --headless --path . --export-debug "Android APK" build/catch243-debug.apk`
 - **Android AAB** (release, build Gradle) :
   `godot --headless --path . --install-android-build-template --export-release "Android AAB" build/catch243-release.aab`
@@ -108,3 +110,11 @@ aucun nœud visuel (c'est ce que fait `--selftest`).
 | ![](docs/captures/transformation_vulkan.jpg) | ![](docs/captures/combat_vulkan.jpg) |
 | **Commandes tactiles (renderer Compatibility)** | **Sélection du combattant** |
 | ![](docs/captures/commandes_tactiles.jpg) | ![](docs/captures/selection.jpg) |
+
+### v0.2.0 — corps CC0 et animations réelles
+
+| Combat (coup de pied qui touche) | Frappes : garde, marche, direct, crochet (clips) |
+|---|---|
+| ![](docs/captures/combat_v020.jpg) | ![](docs/captures/galerie_frappes.jpg) |
+
+![Poses retransférées : pied, au sol, relevé, tombé, marteau, onde de choc](docs/captures/galerie_sol.jpg)

@@ -38,33 +38,64 @@ static func P(base: Dictionary, o: Dictionary) -> Dictionary:
 static func _add(id: StringName, keys: Array, loop := false, marks := Vector3i.ZERO) -> void:
 	_lib[id] = {"keys": keys, "loop": loop, "marks": marks, "length": int(keys[keys.size() - 1][0])}
 
-## Échantillonne une pose (interpolation lissée entre clés).
+## Échantillonne une pose. Interpolation par spline cardinale (vitesse continue
+## d'une clé à l'autre : mouvement fluide, sans arrêt « robotique » sur chaque clé),
+## avec départ et arrivée amortis sur la première et la dernière clé.
+const TENSION := 0.4
+
 static func sample(id: StringName, frame: float) -> Dictionary:
 	var a := get_anim(id)
 	var keys: Array = a.keys
+	var n := keys.size()
 	var length: float = maxf(1.0, a.length)
-	var f := frame
-	if a.loop:
-		f = fposmod(frame, length)
-	else:
-		f = clampf(frame, 0.0, length)
+	var loop: bool = a.loop
+	var f := fposmod(frame, length) if loop else clampf(frame, 0.0, length)
 	var i := 0
-	while i < keys.size() - 1 and keys[i + 1][0] <= f:
+	while i < n - 1 and keys[i + 1][0] <= f:
 		i += 1
-	if i >= keys.size() - 1:
-		return keys[keys.size() - 1][1]
+	if i >= n - 1:
+		return keys[n - 1][1]
 	var f0: float = keys[i][0]
 	var f1: float = keys[i + 1][0]
 	var t := 0.0 if f1 <= f0 else (f - f0) / (f1 - f0)
-	t = t * t * (3.0 - 2.0 * t)
-	var p0: Dictionary = keys[i][1]
-	var p1: Dictionary = keys[i + 1][1]
+	var p1: Dictionary = keys[i][1]
+	var p2: Dictionary = keys[i + 1][1]
+	var p0: Dictionary
+	var p3: Dictionary
+	if i > 0:
+		p0 = keys[i - 1][1]
+	elif loop and n > 2:
+		p0 = keys[n - 2][1]
+	else:
+		p0 = p1
+	if i + 2 < n:
+		p3 = keys[i + 2][1]
+	elif loop and n > 2:
+		p3 = keys[1][1]
+	else:
+		p3 = p2
+	# amorti en début / fin d'animation non bouclée
+	if not loop and (i == 0 or i == n - 2):
+		t = t * t * (3.0 - 2.0 * t) * 0.5 + t * 0.5
+	var t2 := t * t
+	var t3 := t2 * t
+	var h00 := 2.0 * t3 - 3.0 * t2 + 1.0
+	var h10 := t3 - 2.0 * t2 + t
+	var h01 := -2.0 * t3 + 3.0 * t2
+	var h11 := t3 - t2
+	var k := 1.0 - TENSION
 	var out := {}
-	for k in p0:
-		out[k] = p0[k].lerp(p1.get(k, p0[k]), t)
-	for k in p1:
-		if not out.has(k):
-			out[k] = Vector3.ZERO.lerp(p1[k], t) if k != &"pos" else p1[k] * t
+	for key in p1:
+		var v1: Vector3 = p1[key]
+		var v2: Vector3 = p2.get(key, v1)
+		var v0: Vector3 = p0.get(key, v1)
+		var v3: Vector3 = p3.get(key, v2)
+		var m1 := (v2 - v0) * 0.5 * k
+		var m2 := (v3 - v1) * 0.5 * k
+		out[key] = v1 * h00 + m1 * h10 + v2 * h01 + m2 * h11
+	for key in p2:
+		if not out.has(key):
+			out[key] = (p2[key] as Vector3) * t
 	return out
 
 static func _build() -> void:
@@ -144,7 +175,7 @@ static func _build() -> void:
 	var CROSS := P(G, {&"pelvis": V(0, 12), &"spine": V(-10, 10), &"chest": V(-4, 6), &"head": V(4, -12), &"sh_r": V(90, 10, 2), &"el_r": V(4), &"sh_l": V(70, -20, -10), &"el_l": V(130), &"hip_r": V(-24, 0, 8), &"ft_r": V(30)})
 	_add(&"cross", [[0, G], [5, P(G, {&"pelvis": V(0, -30), &"sh_r": V(50, 15, 25), &"el_r": V(110)})], [8, CROSS], [11, CROSS], [25, G]], false, Vector3i(8, 11, 25))
 	var UPC_DIP := P(G, {&"pos": V(0, -0.18, 0), &"spine": V(-18, -15), &"sh_r": V(15, 10, 20), &"el_r": V(115), &"kn_l": V(-50), &"kn_r": V(-45)})
-	var UPC := P(G, {&"pos": V(0, 0.0, 0), &"pelvis": V(0, 15), &"spine": V(8, 12), &"chest": V(6, 6), &"head": V(14, -10), &"sh_r": V(150, 20, 10), &"el_r": V(55), &"kn_l": V(-8), &"kn_r": V(-10), &"ft_r": V(-20)})
+	var UPC := P(G, {&"pos": V(0, 0.0, 0), &"pelvis": V(0, 15), &"spine": V(8, 12), &"chest": V(6, 6), &"head": V(14, -10), &"sh_r": V(128, 20, 8), &"el_r": V(75), &"kn_l": V(-8), &"kn_r": V(-10), &"ft_r": V(-20)})
 	_add(&"uppercut", [[0, G], [8, UPC_DIP], [11, UPC], [14, UPC], [36, G]], false, Vector3i(11, 14, 36))
 	var KM_CH := P(G, {&"hip_r": V(85, 0, 12), &"kn_r": V(-105), &"spine": V(6, -10), &"pos": V(0, -0.02, 0), &"kn_l": V(-14)})
 	var KM := P(G, {&"hip_r": V(88, 10, 14), &"kn_r": V(-6), &"ft_r": V(-35), &"spine": V(18, -12), &"pelvis": V(0, -5), &"kn_l": V(-10), &"pos": V(0, -0.02, 0)})
