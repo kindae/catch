@@ -51,6 +51,12 @@ export class FramePacer {
     this._missRate = 0;            // taux de rafraîchissements manqués (moyenne glissante)
     this._prevBusy = false;        // l'image précédente a-t-elle occupé la page longtemps ?
     this._okTime = 0;
+    /**
+     * Vrai = ne pas baisser la cadence pour l'instant : la qualité automatique peut encore
+     * réduire la résolution (goulot = dessin). On préfère une image un peu moins fine à une
+     * cadence divisée par deux.
+     */
+    this.holdLoadIncrease = false;
     this.rendered = 0;
     this.skipped = 0;
     this._updateDivisor();
@@ -111,6 +117,14 @@ export class FramePacer {
   shouldRender(t) {
     this._sampleRefresh(t);
     if (this._t0 < 0) this._t0 = t;
+    // Sonde d'apprentissage : tant que la fréquence n'est pas connue et que chaque image est
+    // lourde, aucun intervalle n'est exploitable. On saute alors un rafraîchissement sur deux
+    // pour observer un intervalle « léger » (seulement pendant les ~32 premières images).
+    if (this._dn < 16 && this._prevBusy && this.rendered > 0) {
+      this.skipped++;
+      this._prevBusy = false;
+      return false;
+    }
     const idx = Math.round((t - this._t0) / this.vsyncMs);
     if (this.divisor > 1 && idx - this._lastRenderIdx < this.divisor) {
       this.skipped++;
@@ -134,9 +148,11 @@ export class FramePacer {
    * (cadence régulière plus basse) après des pertes répétées, on remonte avec de la marge.
    */
   reportFrame(workMs, dt) {
-    this._prevBusy = workMs > this.vsyncMs * 0.6;
+    // « lourde » = assez longue pour déborder d'un rafraîchissement, même sur un écran rapide
+    // dont on ne connaît pas encore la fréquence (2,5 ms < période d'un écran 360 Hz)
+    this._prevBusy = workMs > Math.min(this.vsyncMs * 0.6, 2.5);
     // plus d'un rafraîchissement sur quatre manqué : cadence hachée -> on descend d'un cran
-    if (this._missRate > 0.25 && this.loadDivisor < this.maxDivisor) {
+    if (this._missRate > 0.25 && this.loadDivisor < this.maxDivisor && !this.holdLoadIncrease) {
       this.loadDivisor++;
       this._missRate = 0;
       this._okTime = 0;

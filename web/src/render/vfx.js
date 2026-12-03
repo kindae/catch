@@ -383,12 +383,18 @@ export class Vfx {
     this._iRing = 0;
     this._iBurst = 0;
     this._light = null;
+    /** Diagnostic (banc, off=light) : lumière laissée dans le rendu au repos, comme au départ. */
+    this.keepImpactLight = false;
     this._lightT = 0;
     if (prof.lights >= 3) {
       // OmniLight3D : portée 4 m, atténuation 1, éteinte au repos (énergie 0)
       this._light = new PointLight(0xffffff, 0, 4.0, 1.0);
       this._light.name = 'ImpactLight';
       this._light.castShadow = false;
+      // CORRECTION n°4 : une lumière d'intensité 0 coûte quand même (chaque pixel éclairé la
+      // calcule). Elle est donc RETIRÉE du rendu au repos (visible = false) et allumée le temps
+      // de l'éclair. Les deux variantes de shaders (avec / sans) sont compilées au chargement.
+      this._light.visible = false;
       this.object3d.add(this._light);
     }
   }
@@ -399,6 +405,12 @@ export class Vfx {
     mesh.visible = false;
     this.object3d.add(mesh);
     return { mesh, t: 0, dur: 1, s0: 1, s1: 1, active: false };
+  }
+
+  /** Mode diagnostic : garder la lumière d'impact dans le rendu même éteinte (version de départ). */
+  setKeepImpactLight(on) {
+    this.keepImpactLight = !!on;
+    if (this._light && this._lightT <= 0) this._light.visible = this.keepImpactLight;
   }
 
   /** Étincelles d'impact (+ éclair de lumière en profil élevé). */
@@ -421,6 +433,7 @@ export class Vfx {
       this._light.position.set(pos.x, pos.y, pos.z);
       srgbColor(color, 1, this._light.color);
       this._light.intensity = (big ? 3.0 : 1.6) * Math.PI;
+      this._light.visible = true;
       this._lightT = 0.12;
     }
   }
@@ -488,7 +501,7 @@ export class Vfx {
     this._tickFx(this._bursts, dt);
     if (this._light && this._lightT > 0) {
       this._lightT -= dt;
-      if (this._lightT <= 0) this._light.intensity = 0;
+      if (this._lightT <= 0) { this._light.intensity = 0; this._light.visible = this.keepImpactLight; }
     }
     Profiler.add('vfx', t0);
   }
@@ -503,7 +516,7 @@ export class Vfx {
         it.mesh.visible = false;
       }
     }
-    if (this._light) { this._light.intensity = 0; this._lightT = 0; }
+    if (this._light) { this._light.intensity = 0; this._lightT = 0; this._light.visible = this.keepImpactLight; }
   }
 
   dispose() {

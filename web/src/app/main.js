@@ -18,6 +18,8 @@ import { Fighter } from '../logic/fighter.js';
 import { Match } from '../logic/match.js';
 import { hasAnim } from '../render/anim-lib.js';
 import { loadAssets } from '../render/assets.js';
+import { getKit } from '../render/character/kit.js';
+import { prewarmKit } from '../render/character/skinned-body.js';
 import { createRenderer } from '../render/renderer.js';
 import { KinshasaArena } from '../render/arena-kinshasa.js';
 import { Sfx } from '../audio/sfx.js';
@@ -31,10 +33,17 @@ import {
 import { Settings } from './settings.js';
 import { Game, Mode } from './game.js';
 import { GameLoop } from './loop.js';
+import { AutoQuality, pixelRatioFor } from './auto-quality.js';
 import { Presenter } from './presenter.js';
 import { MenuStage } from './menu-stage.js';
 
 const params = new URLSearchParams(location.search);
+/**
+ * Diagnostic du banc d'essai : `off=budget,prewarm,…` coupe une correction pour mesurer son
+ * effet isolément (budget = budget de pixels + qualité auto ; prewarm = préparation au
+ * chargement). Sans paramètre : toutes les corrections actives.
+ */
+const OFF = new Set((params.get('off') || '').split(',').filter(Boolean));
 const MODES = { quick: Mode.QUICK, training: Mode.TRAINING, tournament: Mode.TOURNAMENT, survival: Mode.SURVIVAL };
 
 /** Niveau d'IA lu dans l'URL (null si absent ou invalide). */
@@ -66,9 +75,8 @@ class App {
     /** Réglages supplémentaires du combat lancé par l'URL (gardés pour Recommencer). */
     this.matchExtra = {};
     this._results = null;       // résultats en attente (minuterie de 1,2 s)
-    this._perfAcc = 0;
-    this._perfFrames = 0;
-    this._perfGood = 0;
+    /** Qualité automatique (CORRECTION n°2) : échelle appliquée au budget de pixels du niveau. */
+    this.autoQuality = new AutoQuality({ enabled: Settings.adaptiveResolution });
     this.sfx = new Sfx();
     this.input = new PlayerInput();
     this.input.enabled = false;
@@ -77,7 +85,8 @@ class App {
       frame: (dt, realDt, alpha) => this._frame(dt, realDt, alpha),
       timeScale: () => (this.match ? this.match.timeScale : 1),
       ticking: () => this.match !== null,
-    });
+      afterFrame: (workMs, realDt) => this._autoQuality(workMs, realDt),
+    }, { mobile: Settings.mobile, mode: Settings.ecoMode ? 'eco' : 'auto' });
   }
 
   // ================================================================= démarrage
@@ -86,17 +95,21 @@ class App {
     this._showLoading('CHARGEMENT…');
     const size = this._size();
     this.R = createRenderer(this.canvas, Settings.profile(), { updateStyle: false, width: size.w, height: size.h });
-    this.R.setScale(Settings.currentScale);
+    this._applyResolution();
     // les animations absentes sont remplacées par « stand » (has_anim de Godot)
     Fighter.hasAnim = hasAnim;
     this.assets = await loadAssets();
+    // CORRECTION n°3 : animations préparées pendant l'écran de chargement, pas au premier coup
+    const tw = performance.now();
+    if (!OFF.has('prewarm')) prewarmKit(getKit(this.assets.mannequin));
+    this.prewarmMs = { kit: performance.now() - tw };
     this._buildArena();
     this._wireSettings();
     this._wireInput();
     this._wireAudio();
     this._wireWindow();
     this._hideLoading();
-    this.loop.maxFps = Settings.targetFps();
+    this.loop.setEco(Settings.ecoMode);
     this.loop.start();
     const auto = params.get('autostart');
     if (auto && auto in MODES) this.startBench({ mode: auto });
@@ -143,7 +156,7 @@ class App {
   // ================================================================= branchements
   _wireSettings() {
     Settings.events.on('changed', () => {
-      this.loop.maxFps = Settings.targetFps();
+      this.loop.setEco(Settings.ecoMode);
       if (this.R.profile.tier !== Settings.profile().tier) {
         // nouveau profil : rendu, arène et scène de menu reconstruits (_free_stage de Godot)
         this.R.setProfile(Settings.profile());
@@ -152,10 +165,10 @@ class App {
         this._buildArena();
         if (hadStage) this._ensureStage();
       }
-      this.R.setScale(Settings.currentScale);
+      this.autoQuality.enabled = Settings.adaptiveResolution;
+      this._applyResolution();
       this._applyVolumes();
     });
-    Settings.events.on('scale', (s) => this.R.setScale(s));
     Settings.events.on('audio', () => this._applyVolumes());
   }
 
@@ -217,6 +230,8 @@ class App {
   _resize() {
     const { w, h } = this._size();
     this.R.resize(w, h);
+    this._applyResolution();
+    this._pauseFrameDrawn = false;     // un redimensionnement vide le canevas
     if (this.stage) this.stage.resize(w, h);
     if (this.presenter) this.presenter.resize(w, h);
   }
@@ -330,6 +345,8 @@ class App {
     this.input.enabled = true;
     this.input.reset();
     match.events.on('finished', (r) => this._onMatchFinished(r));
+    if (OFF.has('light')) this.presenter.vfx.setKeepImpactLight(true);
+    this._prewarmShaders(this.presenter.camera);
     this.presenter.startAudio();
     this.loop.resetAccumulator();
     this.screen = 'match';
@@ -441,6 +458,34 @@ class App {
     }
   }
 
+  /**
+   * CORRECTION n°3 : compile TOUS les shaders de la scène avant la première image du combat.
+   * renderer.compile() ignore les objets invisibles : les effets cachés au repos (étincelles,
+   * explosions, coque d'aura, projectiles) étaient donc compilés au premier coup, en plein
+   * combat (à-coup de plusieurs dizaines de ms sur téléphone). On les rend visibles le temps
+   * de la compilation.
+   */
+  _prewarmShaders(camera) {
+    if (OFF.has('prewarm')) return;
+    const t0 = performance.now();
+    const hidden = [];
+    this.scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+    try {
+      this.R.compile(this.scene, camera);        // tout visible : variante AVEC lumière d'impact
+    } finally {
+      for (let i = 0; i < hidden.length; i++) hidden[i].visible = false;
+    }
+    // variante SANS lumière d'impact pour les effets (la lumière n'est allumée qu'à l'impact)
+    const shown = [];
+    this.scene.traverse((o) => { if (!o.visible && !o.isLight) { shown.push(o); o.visible = true; } });
+    try {
+      this.R.compile(this.scene, camera);
+    } finally {
+      for (let i = 0; i < shown.length; i++) shown[i].visible = false;
+    }
+    if (this.prewarmMs) this.prewarmMs.shaders = performance.now() - t0;
+  }
+
   // ================================================================= boucle
   _tick() {
     this.match.step();
@@ -467,36 +512,47 @@ class App {
           this._showResults(pending);
         }
       }
-      R.render(this.scene, this.presenter.camera);
+      // CORRECTION n°5 : en pause, le monde est figé derrière le menu ; on le dessine une fois
+      // puis on garde l'image (le navigateur réaffiche le dernier tampon présenté).
+      if (!this.paused || !this._pauseFrameDrawn || OFF.has('pausedraw')) {
+        R.render(this.scene, this.presenter.camera);
+        this._pauseFrameDrawn = this.paused;
+      }
     } else if (this.stage) {
       this.stage.update(dt);
       this.arena.update(dt);
       R.render(this.scene, this.stage.camera);
     }
-    this._adaptiveResolution(realDt);
   }
 
-  /** Résolution adaptative : réduit l'échelle 3D si les images ralentissent, la remonte sinon. */
-  _adaptiveResolution(dt) {
-    if (!Settings.adaptiveResolution || this.paused) return;
-    this._perfAcc += dt;
-    this._perfFrames += 1;
-    if (this._perfAcc < 1.0) return;
-    const avg = this._perfAcc / this._perfFrames;
-    const budget = 1.0 / Settings.targetFps();
-    const p = Settings.profile();
-    if (avg > budget * 1.18 && Settings.currentScale > p.minScale) {
-      Settings.setRenderScale(Settings.currentScale - 0.05);
-      this._perfGood = 0.0;
-    } else if (avg < budget * 1.03) {
-      this._perfGood += this._perfAcc;
-      if (this._perfGood > 4.0 && Settings.currentScale < p.scale) {
-        Settings.setRenderScale(Settings.currentScale + 0.05);
-        this._perfGood = 0.0;
-      }
-    }
-    this._perfAcc = 0.0;
-    this._perfFrames = 0;
+  /**
+   * Densité de rendu = budget de pixels du niveau (CORRECTION n°2).
+   * La version de départ calculait devicePixelRatio x échelle : 7 Mpx sur un écran 1080p à
+   * densité 2, 2,5 Mpx sur un téléphone à densité 3. Ici on garde la densité native tant
+   * qu'on reste sous le plafond du niveau (image nette), sinon on la réduit juste assez.
+   */
+  _applyResolution() {
+    const { w, h } = this._size();
+    const dpr = window.devicePixelRatio || 1;
+    const r = OFF.has('budget') ? dpr * Settings.profile().scale   // version de départ
+      : pixelRatioFor(w, h, dpr, Settings.quality, this.autoQuality.scale);
+    Settings.currentScale = r / dpr;     // affiché par le compteur d'images
+    if (Math.abs(r - this.R.pixelRatio) > 1e-3) { this.R.setPixelRatio(r); this._pauseFrameDrawn = false; }
+  }
+
+  /**
+   * Qualité automatique : ne baisse la résolution que si le DESSIN est le goulot (image en
+   * retard alors que notre JavaScript n'a pris qu'une partie du budget) ; vise la cadence
+   * choisie par le régulateur. Remplace l'ancienne résolution adaptative, qui baissait la
+   * résolution même quand le calcul JavaScript était en cause.
+   */
+  _autoQuality(workMs, realDt) {
+    const aq = this.autoQuality;
+    // dessin en cause et résolution encore réductible : la cadence attend la qualité auto
+    this.loop.pacer.holdLoadIncrease = aq.enabled && !!this.match && aq.scale > aq.minScale
+      && workMs < this.loop.targetMs * 0.75;
+    if (this.paused || !this.match) return;
+    if (this.autoQuality.report(realDt * 1000, workMs, this.loop.targetMs)) this._applyResolution();
   }
 }
 

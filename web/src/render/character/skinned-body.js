@@ -258,3 +258,21 @@ export class SkinnedPose {
     }
   }
 }
+
+/**
+ * Prépare au chargement tout ce que les combattants calculaient à la première utilisation
+ * (CORRECTION n°3) : échantillonneurs de tous les clips, instant d'impact des frappes et
+ * géométries du corps. La version de départ le faisait en plein combat (jusqu'à 5 créations
+ * dans la même image au premier coup de poing).
+ * @param {import('./kit.js').CharacterKit} kit
+ */
+export function prewarmKit(kit) {
+  for (const id in CLIPS) {
+    const info = CLIPS[id];
+    if (!kit.sampler(info.clip)) continue;
+    if (info.upper) kit.sampler(info.upper);
+    if (info.mode === 'attack') kit.contactTime(info.clip);
+  }
+  kit.bodyGeometries(false);
+  kit.bodyGeometries(true);
+}

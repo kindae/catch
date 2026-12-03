@@ -5,17 +5,19 @@
 //    temps « de jeu » des vues (process delta de Godot), pas à la caméra ;
 //  - rendu à chaque requestAnimationFrame, avec interpolation (alpha = fraction du pas en cours,
 //    get_physics_interpolation_fraction de Godot) ;
-//  - limite FIXE d'images par seconde (Engine.max_fps = 60, 30 en mode économie).
+//  - cadence d'images confiée au régulateur FramePacer (pacer.js) : une image tous les N
+//    rafraîchissements de l'écran (toute la fréquence sur ordinateur, <= 60 réguliers sur
+//    téléphone, <= 30 en économie). CORRECTION n°1 : la version de départ appliquait une limite
+//    FIXE de 60 i/s sur l'horloge, qui donne 48 i/s hachées à 144 Hz et 37,5 à 75 Hz.
 //
 // Le module ne connaît ni Three.js ni le jeu : main.js branche ses rappels.
 import { Profiler } from '../perf/profiler.js';
+import { FramePacer } from './pacer.js';
 
 /** Durée d'un pas logique (s). */
 export const STEP = 1 / 60;
 /** Nombre maximal de pas logiques par image (max_physics_steps_per_frame). */
 export const MAX_STEPS = 4;
-/** Tolérance (ms) sur l'horodatage de requestAnimationFrame pour la limite d'images. */
-const CAP_SLACK_MS = 1.5;
 
 export class GameLoop {
   /**
@@ -25,11 +27,13 @@ export class GameLoop {
    *   dt = temps de jeu (ralenti appliqué, 0 en pause), realDt = temps réel, alpha = interpolation
    * @param {() => number} [hooks.timeScale] facteur de ralenti courant (1 par défaut)
    * @param {() => boolean} [hooks.ticking] faux = pas de logique (menus, pause)
+   * @param {(workMs:number, realDt:number) => void} [hooks.afterFrame] coût de l'image rendue
+   * @param {{mobile?: boolean, mode?: 'max'|'auto'|'eco'}} [opts] réglages du régulateur
    */
-  constructor(hooks) {
+  constructor(hooks, opts = {}) {
     this.hooks = hooks;
-    /** Limite d'images par seconde (0 = aucune). */
-    this.maxFps = 60;
+    /** Régulateur de cadence calé sur la fréquence de l'écran. */
+    this.pacer = new FramePacer({ mode: opts.mode || 'auto', mobile: !!opts.mobile });
     /** Pause du jeu (get_tree().paused) : plus de logique ni de temps de jeu, le rendu continue. */
     this.paused = false;
     /** Images présentées et pas logiques exécutés depuis le démarrage (tests, banc). */
@@ -37,7 +41,7 @@ export class GameLoop {
     this.ticks = 0;
     this._acc = 0;
     this._last = -1;
-    this._next = 0;
+    this.lastWorkMs = 0;
     this._raf = 0;
     this._running = false;
     this._onFrame = (now) => this._frame(now);
@@ -56,6 +60,16 @@ export class GameLoop {
     this._raf = 0;
   }
 
+  /** Mode économie (<= 30 i/s réguliers) ou cadence automatique. */
+  setEco(eco) {
+    const mode = eco ? 'eco' : 'auto';
+    if (this.pacer.mode !== mode) this.pacer.setMode(mode);
+  }
+
+  /** Cadence visée (i/s) et durée d'image visée (ms), pour la qualité automatique. */
+  get targetFps() { return this.pacer.targetFps; }
+  get targetMs() { return this.pacer.targetMs; }
+
   /** Oublie le temps logique en retard (nouveau combat, retour de pause). */
   resetAccumulator() {
     this._acc = 0;
@@ -64,14 +78,9 @@ export class GameLoop {
   _frame(now) {
     if (!this._running) return;
     this._raf = requestAnimationFrame(this._onFrame);
-    // limite fixe (Engine.max_fps) : on saute les rafraîchissements trop rapprochés
-    if (this.maxFps > 0) {
-      const interval = 1000 / this.maxFps;
-      if (this._last >= 0 && now + CAP_SLACK_MS < this._next) return;
-      this._next = (this._last >= 0 ? this._next : now) + interval;
-      // très en retard (onglet en arrière-plan, gros à-coup) : on repart de maintenant
-      if (this._next < now - interval) this._next = now + interval;
-    }
+    // rendre à ce rafraîchissement ? (diviseur régulier de la fréquence de l'écran)
+    if (!this.pacer.shouldRender(now)) return;
+    const work0 = performance.now();
     Profiler.frameStart(now);
     // temps réel borné (retour d'arrière-plan) ; les pas logiques restent limités à MAX_STEPS
     const realDt = this._last < 0 ? STEP : Math.min(0.25, (now - this._last) / 1000);
@@ -104,6 +113,11 @@ export class GameLoop {
     const alpha = ticking ? Math.min(1, this._acc / STEP) : 1;
     h.frame(dt, realDt, alpha);
     this.frames++;
-    Profiler.frameEnd(performance.now());
+    const end = performance.now();
+    Profiler.frameEnd(end);
+    // coût JavaScript de l'image -> le régulateur ajuste la cadence si l'appareil ne suit pas
+    this.lastWorkMs = end - work0;
+    this.pacer.reportFrame(this.lastWorkMs, realDt);
+    if (h.afterFrame) h.afterFrame(this.lastWorkMs, realDt);
   }
 }

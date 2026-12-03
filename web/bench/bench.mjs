@@ -21,7 +21,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 function parseArgs(argv) {
   const o = { dist: 'dist', label: 'run', duration: 60, warmup: 4, viewport: '1280x720', dpr: 1, mobile: false,
-    hz: 0, quality: null, gpusync: false, ai: 2, seed: 2430, out: null, extra: '' };
+    hz: 0, quality: null, gpusync: false, alloc: false, ai: 2, seed: 2430, out: null, extra: '' };
   for (let i = 2; i < argv.length; i++) {
     const a = argv[i];
     const next = () => argv[++i];
@@ -35,6 +35,7 @@ function parseArgs(argv) {
     else if (a === '--hz') o.hz = Number(next());
     else if (a === '--quality') o.quality = Number(next());
     else if (a === '--gpusync') o.gpusync = true;
+    else if (a === '--alloc') o.alloc = true;
     else if (a === '--ai') o.ai = Number(next());
     else if (a === '--seed') o.seed = Number(next());
     else if (a === '--out') o.out = next();
@@ -83,7 +84,7 @@ export async function runBench(opts) {
   const [w, h] = opts.viewport.split('x').map(Number);
   const server = await startServer(path.resolve(opts.dist));
   const browser = await chromium.launch({
-    args: ['--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
+    args: ['--enable-precise-memory-info', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
   });
   try {
     const context = await browser.newContext({
@@ -111,7 +112,20 @@ export async function runBench(opts) {
     const cdp = await context.newCDPSession(page);
     await cdp.send('Performance.enable');
     const m0 = await cdp.send('Performance.getMetrics');
+    // programmes de shaders déjà compilés au début de la mesure (ceux compilés ensuite = à-coups)
+    const progCount = () => page.evaluate(() => {
+      const a = window.__catch243.app;
+      return a && a.R && a.R.renderer.info.programs ? a.R.renderer.info.programs.length : -1;
+    });
+    const programs0 = await progCount();
     await page.evaluate(() => { window.__catch243.profiler.reset(); window.__longTasks = []; });
+    // échantillonnage des allocations (V8) : octets alloués pendant la mesure, par fonction,
+    // y compris les objets déjà ramassés par le ramasse-miettes
+    if (opts.alloc) {
+      await cdp.send('HeapProfiler.enable');
+      await cdp.send('HeapProfiler.startSampling', { samplingInterval: 1024,
+        includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
+    }
     const heap = [];
     const tEnd = Date.now() + opts.duration * 1000;
     while (Date.now() < tEnd) {
@@ -119,6 +133,25 @@ export async function runBench(opts) {
       heap.push(await page.evaluate(() => (performance.memory ? performance.memory.usedJSHeapSize / 1048576 : 0)));
     }
     const snap = await page.evaluate(() => window.__catch243.profiler.snapshot());
+    const programs1 = await progCount();
+    let alloc = null;
+    if (opts.alloc) {
+      const { profile } = await cdp.send('HeapProfiler.stopSampling');
+      const byFn = new Map();
+      let total = 0;
+      const walk = (n, stack) => {
+        const cf = n.callFrame;
+        const name = `${cf.functionName || '(anonyme)'} ${cf.url.split('/').pop()}:${cf.lineNumber + 1}`;
+        if (n.selfSize) {
+          total += n.selfSize;
+          byFn.set(name, (byFn.get(name) || 0) + n.selfSize);
+        }
+        for (const c of n.children) walk(c, stack);
+      };
+      walk(profile.head, []);
+      alloc = { totalKb: total / 1024, kbPerSecond: total / 1024 / opts.duration,
+        top: [...byFn.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([f, b]) => ({ fn: f, kb: Math.round(b / 102.4) / 10 })) };
+    }
     const m1 = await cdp.send('Performance.getMetrics');
     const extra = await page.evaluate(() => ({
       longTasks: window.__longTasks.slice(),
@@ -153,6 +186,8 @@ export async function runBench(opts) {
       heapMb: { start: heap[0] || 0, end: heap[heap.length - 1] || 0, max: Math.max(0, ...heap),
         // nombre de chutes du tas > 1 Mo = passages du ramasse-miettes (proxy des allocations)
         gcDrops: heap.reduce((n, v, i) => n + (i > 0 && heap[i - 1] - v > 1 ? 1 : 0), 0) },
+      alloc,
+      shaderPrograms: { atStart: programs0, atEnd: programs1, compiledDuringRun: programs1 - programs0 },
       longTasks: { count: extra.longTasks.length, worst: Math.max(0, ...extra.longTasks) },
       pilot: extra.pilot,
       match: { round: extra.round, stats: extra.matchStats },
@@ -173,6 +208,11 @@ export function formatResult(r) {
   lines.push(`== ${r.label}  (${r.config.viewport} dpr ${r.config.dpr}${r.config.mobile ? ' mobile' : ''}${r.config.hz ? ` ${r.config.hz} Hz simulé` : ''})`);
   lines.push(`images ${f.frames}  ${f.fps.toFixed(1)} i/s  médiane ${f.median.toFixed(2)} ms  p95 ${f.p95.toFixed(2)}  p99 ${f.p99.toFixed(2)}  pire ${f.worst.toFixed(1)}  écart-type ${f.stddev.toFixed(2)}`);
   lines.push(`à-coups ${f.hitches} (> ${f.hitchLimit.toFixed(1)} ms)  gros à-coups ${f.bigHitches} (> 50 ms)  tâches longues ${r.longTasks.count}`);
+  if (r.alloc) {
+    lines.push(`allocations JS : ${r.alloc.kbPerSecond.toFixed(1)} Ko/s (${r.alloc.totalKb.toFixed(0)} Ko en ${r.config.duration} s) ; principales :`);
+    for (const a of r.alloc.top.slice(0, 8)) lines.push(`  ${String(a.kb).padStart(8)} Ko  ${a.fn}`);
+  }
+  if (r.shaderPrograms) lines.push(`shaders : ${r.shaderPrograms.atStart} compilés avant la mesure, ${r.shaderPrograms.compiledDuringRun} compilés PENDANT le combat mesuré`);
   const s = r.split;
   lines.push(`calcul du jeu ${s.game.mean.toFixed(2)} ms (p95 ${s.game.p95.toFixed(2)})  soumission rendu ${s.renderSubmit.mean.toFixed(2)} ms (p95 ${s.renderSubmit.p95.toFixed(2)})  attente hors JS ${s.waitOutsideJs.mean.toFixed(2)} ms${s.gpuSync ? `  GPU (synchro) ${s.gpuSync.mean.toFixed(2)} ms` : ''}`);
   lines.push('sous-systèmes (ms/image, moyenne / p95 / pire) :');

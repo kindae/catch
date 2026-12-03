@@ -132,6 +132,22 @@ export function createRenderer(canvas, profile, opts = {}) {
       Profiler.add('render', t0);
     },
 
+    /**
+     * Compile à l'avance les shaders de `scene` pour la cible réellement utilisée : avec le
+     * halo, la scène est dessinée dans la texture HDR du compositeur (variante de shader sans
+     * mappage tonal) ; compiler pour l'écran produirait une autre variante, inutile.
+     */
+    compile(scene, camera) {
+      if (sizeDirty) applySize();
+      const prev = renderer.getRenderTarget();
+      if (composer) renderer.setRenderTarget(composer.readBuffer);
+      try {
+        renderer.compile(scene, camera);
+      } finally {
+        renderer.setRenderTarget(prev);
+      }
+    },
+
     /** Taille CSS de la zone de rendu (pixels CSS). */
     resize(w, h) {
       width = Math.max(1, w | 0);

@@ -140,3 +140,21 @@ test('la fréquence apprise reste juste malgré la surcharge', () => {
   simulate({ hz: 120, seconds: 6, pacer: p, costFn: (t) => (t < 1000 ? 0.5 : 12) });
   assert.equal(p.refreshHz, 120);
 });
+
+test('jeu lourd dès la première image : la fréquence est quand même apprise', () => {
+  const p = new FramePacer({ mode: 'max' });
+  const s = simulate({ hz: 144, seconds: 8, pacer: p, cost: 9 });
+  assert.equal(p.refreshHz, 144);
+  assert.equal(p.divisor, 2);
+  assert.deepEqual([...intervalsIn(s, 5000, 1000 / 144)], [2]);
+});
+
+test('cadence retenue tant que la qualité automatique peut réduire la résolution', () => {
+  const p = new FramePacer({ mode: 'max' });
+  p.holdLoadIncrease = true;
+  simulate({ hz: 144, seconds: 6, pacer: p, costFn: (t) => (t < 1000 ? 0.5 : 9) });
+  assert.equal(p.divisor, 1);
+  p.holdLoadIncrease = false;       // résolution au minimum : la cadence peut maintenant baisser
+  simulate({ hz: 144, seconds: 3, pacer: p, costFn: () => 9 });
+  assert.equal(p.divisor, 2);
+});
