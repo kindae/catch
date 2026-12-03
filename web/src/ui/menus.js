@@ -272,8 +272,17 @@ export function showSelect(root, ctx) {
     prev.addEventListener('click', () => cycleCostume(-1));
     next.addEventListener('click', () => cycleCostume(1));
     void cl;
-    const locked = d.costumes.length - avail.length;
-    if (locked > 0) label(`${locked} tenue(s) à débloquer (gagnez le tournoi)`, v, fs(14), portrait ? 'rgba(255,255,255,0.7)' : 'rgba(255,255,255,0.5)');
+    // tenues encore indisponibles : à gagner au tournoi ou à acheter à la boutique
+    let toWin = 0;
+    let toBuy = 0;
+    d.costumes.forEach((c, i) => {
+      if (avail.includes(i)) return;
+      if (c.unlock === 'shop') toBuy++; else toWin++;
+    });
+    const parts = [];
+    if (toWin) parts.push(`${toWin} à gagner au tournoi`);
+    if (toBuy) parts.push(`${toBuy} en boutique`);
+    if (parts.length) label(`Autres tenues : ${parts.join(' • ')}`, v, fs(14), portrait ? 'rgba(255,255,255,0.7)' : 'rgba(255,255,255,0.5)');
     // difficulté + arène + actions
     const bottom = el('div', 'c-hbox sel-bottom', col);
     button('Retour', back, 160, bottom);

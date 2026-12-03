@@ -68,6 +68,7 @@ export class MenuStage {
      */
     this._framing = 'select';
     this._lookOff = 0.55;
+    this._lookY = 0.9;
     this.camera.fov = this._portrait ? 60 : 45;
     this.camera.updateProjectionMatrix();
     this.update(0);
@@ -98,6 +99,10 @@ export class MenuStage {
     // regard décalé : + = combattant à gauche de l'image, - = combattant à droite
     const want = this._framing === 'right' ? -0.95 : 0.55;
     this._lookOff += (want - this._lookOff) * Math.min(1, dt * 4);
+    // portrait : sélection = combattant en bas (sous la grille) ; accueil / boutique =
+    // combattant au milieu, dans la zone libre entre le logo et les boutons du bas
+    const wantY = this._framing === 'right' ? -0.3 : 0.9;
+    this._lookY += (wantY - this._lookY) * Math.min(1, dt * 4);
     this.actor.update(dt);
     if (this.view) this.view.update(dt, 1);
     // caméra : légère dérive circulaire autour du combattant
@@ -107,7 +112,7 @@ export class MenuStage {
     this.camera.position.set(t.x + Math.sin(a) * 0.6 - 0.9, t.y + 0.25, t.z + 3.4 + Math.cos(a) * 0.3);
     // portrait : champ vertical élargi (60°) et regard plus haut : le combattant, en entier,
     // occupe la moitié basse de l'écran, sous les boutons
-    if (this._portrait) this.camera.lookAt(this._look.set(t.x, t.y + 0.9, t.z));
+    if (this._portrait) this.camera.lookAt(this._look.set(t.x, t.y + this._lookY, t.z));
     else this.camera.lookAt(this._look.set(t.x + this._lookOff, t.y, t.z));
     this.camera.updateMatrixWorld();
   }

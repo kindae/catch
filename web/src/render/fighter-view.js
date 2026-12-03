@@ -182,7 +182,14 @@ export class FighterView {
     // nez : même matériau que le corps. Le maillage n'a pas de couleur de sommet : Godot
     // (Vulkan) lit alors une couleur blanche, soit la région « masque » (1.0) au point de
     // repos (0, 0) -> teinte sombre. On reproduit ce rendu.
-    this._attach('DEF-head', this._noseGeometry(), this.bodyMaterial, m4(cx, cy - 0.012, cz + 0.108));
+    // CORRECTION n°6 : le nez (maillage NON skinné) avait le même matériau que le corps
+    // (skinné). Three.js changeait alors de variante de shader à chaque dessin et recalculait
+    // toute la configuration du programme : ~750 Ko alloués par seconde (mesuré au profileur
+    // de tas). Le nez a sa propre instance, qui PARTAGE les uniformes du corps (mêmes
+    // objets) : couleurs, éclat et transformation restent synchronisés.
+    const noseMat = this._keep(createBodyMaterial(d, c));
+    noseMat.userData.cbUniforms = this.bodyMaterial.userData.cbUniforms;
+    this._attach('DEF-head', this._noseGeometry(), noseMat, m4(cx, cy - 0.012, cz + 0.108));
     if (d.hairStyle === 1) this._attach('DEF-head', dome(0.1, 0.12, 0.112, 0.15), dark, m4(cx, cy + 0.012, cz - 0.01));
     if (d.beard) this._attach('DEF-head', ellipsoid(0.06, 0.04, 0.05), dark, m4(cx, cy - 0.075, cz + 0.06));
     if (d.headband) {

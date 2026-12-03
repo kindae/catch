@@ -89,6 +89,22 @@ export function cssColor(c, a = 1) {
   return a >= 1 ? `rgb(${to255(c[0])},${to255(c[1])},${to255(c[2])})`
     : `rgba(${to255(c[0])},${to255(c[1])},${to255(c[2])},${a})`;
 }
+// Chaînes CSS des couleurs CONSTANTES, calculées une fois (CORRECTION n°6 : le HUD
+// reconstruisait ~8 chaînes « rgb(…) » par image, mesuré au profileur de tas).
+const _cssCache = new WeakMap();
+const _cssLightCache = new WeakMap();
+/** cssColor mis en cache (le tableau ne doit pas changer de contenu). */
+function cssConst(c) {
+  let s = _cssCache.get(c);
+  if (s === undefined) { s = cssColor(c); _cssCache.set(c, s); }
+  return s;
+}
+/** cssColor(lightened(c, 0.3)) mis en cache. */
+function cssLight(c) {
+  let s = _cssLightCache.get(c);
+  if (s === undefined) { s = cssColor(lightened(c, 0.3)); _cssLightCache.set(c, s); }
+  return s;
+}
 /** Color.lightened de Godot. */
 export function lightened(c, k) {
   return [c[0] + (1 - c[0]) * k, c[1] + (1 - c[1]) * k, c[2] + (1 - c[2]) * k];
@@ -426,17 +442,17 @@ export class Hud {
       const ft = m.fighters[i];
       const s = this._side[i];
       const hpR = ft.hpRatio();
-      s.hp.set(hpR, this._ghost[i], cssColor(hpR < 0.25 ? C_HP_LOW : C_HP), cssColor(C_GHOST));
+      s.hp.set(hpR, this._ghost[i], cssConst(hpR < 0.25 ? C_HP_LOW : C_HP), cssConst(C_GHOST));
       const st = ft.stamina / ft.data.maxStamina;
-      const sc = cssColor(ft.exhausted ? C_STAM_OUT : C_STAM);
-      s.stam.set(st, st, sc, cssColor(C_STAM));
-      s.name.text(ft.data.displayName.toUpperCase());
+      const sc = cssConst(ft.exhausted ? C_STAM_OUT : C_STAM);
+      s.stam.set(st, st, sc, cssConst(C_STAM));
+      if (s._nameSrc !== ft.data) { s._nameSrc = ft.data; s.name.text(ft.data.displayName.toUpperCase()); }
       // énergie mystique (ou durée de transformation restante)
       let ratio, ecol, etxt;
       if (ft.transformed) {
         ratio = ft.transformRatio();
         ecol = ft.data.auraColor;
-        etxt = ft.data.transformName.toUpperCase();
+        etxt = ft.data._transformNameUp || (ft.data._transformNameUp = ft.data.transformName.toUpperCase());
       } else {
         ratio = ft.energy / 100.0;
         if (ft.energy < 100.0) {
@@ -447,10 +463,12 @@ export class Hud {
           etxt = 'TRANSFORMATION PRÊTE';
         }
       }
-      const ec = cssColor(ecol);
+      // couleur constante (repos, transformation) : chaîne en cache ; pulsation : recalculée
+      const pulsing = ecol === this._col;
+      const ec = pulsing ? cssColor(ecol) : cssConst(ecol);
       s.en.set(ratio, ratio, ec, ec);
       s.enTxt.text(etxt);
-      s.enTxt.color(cssColor(lightened(ecol, 0.3)));
+      s.enTxt.color(pulsing ? cssColor(lightened(ecol, 0.3)) : cssLight(ecol));
       // manches gagnées
       for (let w = 0; w < s.pips.length; w++) {
         const won = m.wins[i] > w;

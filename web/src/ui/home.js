@@ -238,6 +238,13 @@ export function showShop(root, ctx) {
       }
       if (i === st.costume) it.setAttribute('aria-current', 'true');
     });
+    // la tenue choisie reste visible dans la liste (défilement direct, sans scrollIntoView
+    // qui ferait aussi défiler le calque mis à l'échelle)
+    const cur = list.children[st.costume];
+    if (cur) {
+      if (layer.portrait) list.scrollLeft = Math.max(0, cur.offsetLeft - 24);
+      else if (cur.offsetTop + cur.offsetHeight > list.clientHeight) list.scrollTop = cur.offsetTop - list.clientHeight / 2 + cur.offsetHeight / 2;
+    }
     const sel = d.costumes[st.costume];
     const info = el('div', 'b-info', host);
     el('div', 'b-info-name', info, `${d.displayName} — ${sel.name}`);
