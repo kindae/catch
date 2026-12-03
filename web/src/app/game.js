@@ -5,6 +5,7 @@
 import { Roster } from '../data/roster.js';
 import { ARENAS } from '../data/arenas.js';
 import { Settings } from './settings.js';
+import { Profile } from './profile.js';
 
 /** Version affichée dans le menu principal (à garder alignée avec package.json). */
 export const VERSION = '0.3.0';
@@ -71,11 +72,21 @@ class GameState {
     return true;
   }
 
+  /** Clé d'achat d'une tenue de boutique (Profile.owned). */
+  static costumeItem(data, i) { return `costume:${data.id}:${i}`; }
+
+  /** Tenue disponible : débloquée en jouant, ou achetée à la boutique. */
+  costumeAvailable(data, i) {
+    const key = data.costumes[i].unlock || '';
+    if (key === 'shop') return Profile.owns(GameState.costumeItem(data, i));
+    return this.isUnlocked(key);
+  }
+
   /** Indices des tenues disponibles pour un combattant. */
   availableCostumes(data) {
     const out = [];
     for (let i = 0; i < data.costumes.length; i++) {
-      if (this.isUnlocked(data.costumes[i].unlock || '')) out.push(i);
+      if (this.costumeAvailable(data, i)) out.push(i);
     }
     return out;
   }

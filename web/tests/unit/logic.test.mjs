@@ -106,8 +106,10 @@ describe('données', () => {
     assert.equal(Roster.byId('mamba').power.implemented, false);
     assert.equal(ARENAS.filter((a) => a.available).length, 1);
     const mk = Roster.byId('mokonzi');
-    assert.equal(mk.costumes.length, 3);
-    assert.equal(mk.costume(9).unlock, 'tournament_win');
+    // 3 tenues d'origine (Godot) + 3 tenues de boutique ajoutées après
+    assert.equal(mk.costumes.length, 6);
+    assert.equal(mk.costume(2).unlock, 'tournament_win');
+    assert.equal(mk.costume(9).unlock, 'shop');
     assert.deepEqual(Roster.byId('mamba').costume(0), {});
     assert.deepEqual(colorDarkened([1, 0.5, 0], 0.2), [0.8, 0.4, 0]);
     assert.deepEqual(colorLightened([0, 0.5, 1], 0.5), [0.5, 0.75, 1]);

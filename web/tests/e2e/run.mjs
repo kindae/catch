@@ -103,14 +103,46 @@ async function scenarioNavigation(browser) {
   const context = await browser.newContext({ viewport: VIEW, deviceScaleFactor: 1 });
   const page = await newPage(context, 'navigation');
   await page.goto(`${BASE}/index.html`, { waitUntil: 'load', timeout: 120000 });
-  await waitFor(page, () => window.__catch243 && window.__catch243.screen === 'main');
-  // quelques images pour la compilation des shaders et la pose de présentation
+  // premier lancement : création du profil local (« connexion »)
+  await waitFor(page, () => window.__catch243 && window.__catch243.screen === 'login');
   await waitFor(page, () => window.__catch243.loop.frames > 20);
+  check(await g(page, () => !document.getElementById('boot')), 'écran de chargement retiré');
+  await page.waitForTimeout(1200);
+  await shot(page, 'connexion');
+  check(await g(page, () => document.querySelector('.l-ok').disabled), 'pseudo vide : bouton désactivé');
+  await page.locator('.l-input').fill('Lion de Matonge');
+  await page.locator('.l-swatch').nth(2).click();
+  await page.getByRole('button', { name: /CRÉER MON PROFIL/ }).click();
+  await waitFor(page, () => window.__catch243.screen === 'main');
+  check(await g(page, () => window.__catch243.profile.coins === 250 && window.__catch243.profile.name === 'Lion de Matonge'),
+    'profil créé : pseudo et 250 pièces de bienvenue');
   await page.waitForTimeout(1500);
   check((await state(page)).screen === 'main', 'accueil affiché');
   await shot(page, 'accueil');
 
-  await page.getByRole('button', { name: 'Combat rapide' }).click();
+  // boutique : essayer une tenue, impossible de l'acheter sans assez de pièces
+  await page.getByRole('button', { name: 'Boutique' }).click();
+  await waitFor(page, () => window.__catch243.screen === 'shop');
+  await page.waitForTimeout(1200);
+  await shot(page, 'boutique');
+  await page.locator('.b-item', { hasText: 'Tenue Sapeur' }).click();
+  await page.waitForTimeout(1500);
+  check(await g(page, () => window.__catch243.app._shopState.costume === 4), 'tenue essayée sur le combattant');
+  check(await g(page, () => document.querySelector('.b-item.on .b-buy').disabled), 'achat refusé : pièces insuffisantes');
+  await shot(page, 'boutique-essai');
+  await g(page, () => window.__catch243.profile.addCoins(600));
+  await page.getByRole('button', { name: 'Retour' }).click();
+  await page.getByRole('button', { name: 'Boutique' }).click();
+  await page.locator('.b-item', { hasText: 'Tenue Sapeur' }).click();
+  await page.locator('.b-item.on .b-buy').click();
+  check(await g(page, () => window.__catch243.profile.coins === 350 && window.__catch243.profile.owns('costume:mokonzi:4')),
+    'tenue achetée : 500 pièces débitées');
+  await page.waitForTimeout(600);
+  await shot(page, 'boutique-achat');
+  await page.getByRole('button', { name: 'Retour' }).click();
+  await waitFor(page, () => window.__catch243.screen === 'main');
+
+  await page.getByRole('button', { name: /JOUER/ }).click();
   await waitFor(page, () => window.__catch243.screen === 'select');
   await page.waitForTimeout(1200);
   await shot(page, 'selection');
@@ -216,6 +248,8 @@ async function scenarioKo(browser) {
   await waitFor(page, () => window.__catch243.screen === 'results', null, 240000);
   check(true, 'écran de résultats affiché');
   await page.waitForTimeout(600);
+  check(await g(page, () => !!document.querySelector('.res-coins') && window.__catch243.profile.coins >= 150),
+    'pièces gagnées affichées et versées');
   await shot(page, 'resultats');
   await page.getByRole('button', { name: 'Menu principal' }).click();
   await waitFor(page, () => window.__catch243.screen === 'main' && window.__catch243.match === null);

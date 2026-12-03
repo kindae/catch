@@ -26,8 +26,10 @@ import { Sfx } from '../audio/sfx.js';
 import { Hud } from '../ui/hud.js';
 import { TouchControls } from '../ui/touch.js';
 import { PlayerInput } from '../ui/input.js';
+import { showHome, showLogin, showShop } from '../ui/home.js';
+import { Profile, ProfileStore } from './profile.js';
 import {
-  showMainMenu, showSelect, goSelect, showOptions, showPause, closePause, showResults,
+  showSelect, goSelect, showOptions, showPause, closePause, showResults,
   clearScreen, createSelectState, setUiSound,
 } from '../ui/menus.js';
 import { Settings } from './settings.js';
@@ -38,6 +40,18 @@ import { Presenter } from './presenter.js';
 import { MenuStage } from './menu-stage.js';
 
 const params = new URLSearchParams(location.search);
+
+/** Attend que le navigateur ait affiché l'image courante (progression visible). */
+const nextPaint = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+
+/** Astuces de l'écran de chargement. */
+const TIPS = [
+  'Astuce : près de l\'adversaire, PRISE déclenche une projection.',
+  'Astuce : la GARDE au bon moment déclenche un contre.',
+  'Astuce : la jauge MYSTIQUE pleine permet la transformation.',
+  'Astuce : ESQUIVE sur le côté pour contourner une attaque lourde.',
+  'Astuce : gagne des pièces en combat et habille ton catcheur à la boutique.',
+];
 /**
  * Diagnostic du banc d'essai : `off=budget,prewarm,…` coupe une correction pour mesurer son
  * effet isolément (budget = budget de pixels + qualité auto ; prewarm = préparation au
@@ -92,17 +106,31 @@ class App {
   // ================================================================= démarrage
   async boot() {
     this._applyUrlSettings();
-    this._showLoading('CHARGEMENT…');
+    this.autoQuality.enabled = Settings.adaptiveResolution;   // coupée par ?bench
+    this._bootStep(0.12, 'Préparation du ring…');
+    const tip = document.getElementById('boot-tip');
+    if (tip) {
+      let k = Math.floor(Math.random() * TIPS.length);
+      tip.textContent = TIPS[k];
+      this._tipTimer = setInterval(() => { k = (k + 1) % TIPS.length; tip.textContent = TIPS[k]; }, 4000);
+    }
     const size = this._size();
     this.R = createRenderer(this.canvas, Settings.profile(), { updateStyle: false, width: size.w, height: size.h });
     this._applyResolution();
     // les animations absentes sont remplacées par « stand » (has_anim de Godot)
     Fighter.hasAnim = hasAnim;
-    this.assets = await loadAssets();
+    this._bootStep(0.18, 'Téléchargement des combattants…');
+    this.assets = await loadAssets({
+      onProgress: (f) => this._bootStep(0.18 + 0.55 * f, `Téléchargement des combattants… ${Math.round(f * 100)} %`),
+    });
+    this._bootStep(0.78, 'Préparation des animations…');
+    await nextPaint();
     // CORRECTION n°3 : animations préparées pendant l'écran de chargement, pas au premier coup
     const tw = performance.now();
     if (!OFF.has('prewarm')) prewarmKit(getKit(this.assets.mannequin));
     this.prewarmMs = { kit: performance.now() - tw };
+    this._bootStep(0.88, 'Construction de l\'arène…');
+    await nextPaint();
     this._buildArena();
     this._wireSettings();
     this._wireInput();
@@ -113,6 +141,8 @@ class App {
     this.loop.start();
     const auto = params.get('autostart');
     if (auto && auto in MODES) this.startBench({ mode: auto });
+    else if (params.get('screen') === 'shop') this.showShop();
+    else if (params.get('screen') === 'login' || !Profile.chosen) this.showLogin(!Profile.chosen || params.has('first'));
     else this.showMainMenu();
   }
 
@@ -125,7 +155,8 @@ class App {
     if (params.get('touch') === '1') Settings.forceTouch = true;
     if (params.get('fps') === '1') Settings.showFps = true;
     // --benchmark de Godot : résolution adaptative coupée pour des mesures stables
-    if (params.has('bench')) Settings.adaptiveResolution = false;
+    // (aq=1 : banc avec la qualité automatique active, comportement réel du jeu)
+    if (params.has('bench')) Settings.adaptiveResolution = params.get('aq') === '1';
     if (changed) Settings.apply();
   }
 
@@ -133,18 +164,22 @@ class App {
     return { w: Math.max(1, window.innerWidth), h: Math.max(1, window.innerHeight) };
   }
 
-  _showLoading(text) {
-    if (!this._loading) {
-      this._loading = document.createElement('div');
-      this._loading.className = 'boot-loading';
-      document.body.appendChild(this._loading);
-    }
-    this._loading.textContent = text;
+  /** Écran de chargement (index.html) : progression réelle des étapes du démarrage. */
+  _bootStep(fraction, text) {
+    const fill = document.getElementById('boot-fill');
+    const status = document.getElementById('boot-status');
+    if (fill) fill.style.transform = `scaleX(${Math.max(0.04, Math.min(1, fraction)).toFixed(3)})`;
+    if (status && text) status.textContent = text;
   }
 
   _hideLoading() {
-    if (this._loading) this._loading.remove();
-    this._loading = null;
+    this._bootStep(1, 'Prêt !');
+    const boot = document.getElementById('boot');
+    if (!boot) return;
+    // fondu (opacity) puis retrait du DOM : rien n'est dessiné derrière un écran opaque
+    boot.classList.add('done');
+    setTimeout(() => boot.remove(), 400);
+    clearInterval(this._tipTimer);
   }
 
   _buildArena() {
@@ -266,17 +301,41 @@ class App {
   // ================================================================= écrans
   showMainMenu() {
     this._ensureStage();
+    this.stage.setFraming('right');
     this.screen = 'main';
-    showMainMenu(this.root, {
+    showHome(this.root, {
       onMode: (m) => this.goSelect(m),
       onOptions: () => this.showOptions(),
+      onShop: () => this.showShop(),
+      onProfile: () => this.showLogin(false),
+    });
+  }
+
+  /** Profil local (« connexion ») : au premier lancement, puis depuis la pastille de profil. */
+  showLogin(firstRun) {
+    this._ensureStage();
+    this.stage.setFraming('right');
+    this.screen = 'login';
+    showLogin(this.root, { firstRun, onDone: () => this.showMainMenu() });
+  }
+
+  /** Boutique : tenues achetées avec les pièces gagnées en combat, essayées sur le ring. */
+  showShop() {
+    this._ensureStage();
+    this.stage.setFraming('right');
+    this.screen = 'shop';
+    this._shopState = this._shopState || { fighter: 0, costume: 0 };
+    showShop(this.root, {
+      state: this._shopState,
+      onPreview: (d, c) => this.stage.showFighter(d, c),
+      onBack: () => this.showMainMenu(),
     });
   }
 
   _selectCtx() {
     return {
       state: this.selectState,
-      onPreviewFighter: (d, c) => { this._ensureStage(); this.stage.showFighter(d, c); },
+      onPreviewFighter: (d, c) => { this._ensureStage(); this.stage.setFraming('select'); this.stage.showFighter(d, c); },
       onStartMatch: () => { this.matchExtra = {}; this.startMatch(); },
       onMainMenu: () => this.showMainMenu(),
     };
@@ -402,6 +461,12 @@ class App {
   _onMatchFinished(r) {
     const res = Game.recordMatchResult(r, this.match.fighters[0].hpRatio());
     if (!res) return;       // entraînement : jamais de résultats
+    // pièces gagnées (boutique) : versées tout de suite, affichées sur l'écran de résultats
+    res.reward = ProfileStore.rewardFor(r, {
+      tournamentWon: Game.isTournamentChampion(r),
+      survivalWins: Game.mode === Mode.SURVIVAL && r.p1Won ? 1 : 0,
+    });
+    Profile.addCoins(res.reward.total);
     // await get_tree().create_timer(1.2).timeout
     this._results = { t: 1.2, r, res };
   }
@@ -415,6 +480,7 @@ class App {
       result: r,
       nextLabel: res.nextLabel,
       unlocked: res.unlocked,
+      reward: res.reward,
       onNext: again,
       onRematch: again,
       onMainMenu: () => { this._endMatch(); this.showMainMenu(); },
@@ -563,6 +629,7 @@ window.__catch243 = {
   get match() { return app.match; },
   game: Game,
   settings: Settings,
+  profile: Profile,
   settingsApply: () => Settings.apply(),
   get screen() { return app.screen; },
   /** Caméra active (le pilote du banc convertit ses directions à travers elle). */
@@ -580,7 +647,14 @@ window.__catch243 = {
 app.boot().catch((err) => {
   console.error(err);
   const el = document.createElement('div');
-  el.className = 'boot-loading boot-error';
-  el.textContent = `Erreur de chargement : ${err && err.message ? err.message : err}`;
-  document.body.appendChild(el);
+  const boot = document.getElementById('boot');
+  const status = document.getElementById('boot-status');
+  if (boot && status) {
+    boot.classList.add('boot-error');
+    status.textContent = `Erreur de chargement : ${err && err.message ? err.message : err}`;
+  } else {
+    el.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#ff6b5e;font:700 20px system-ui;padding:24px;text-align:center';
+    el.textContent = `Erreur de chargement : ${err && err.message ? err.message : err}`;
+    document.body.appendChild(el);
+  }
 });

@@ -37,24 +37,82 @@
       overflow: hidden;
       touch-action: none;
     }
-    .boot-loading {
+    /* ---- écran de chargement : affiché dès le HTML, avant le téléchargement du programme.
+       Animations sur transform / opacity uniquement (compositeur), pas de flou. */
+    .boot {
       position: fixed;
       inset: 0;
+      z-index: 10;
       display: flex;
       align-items: center;
       justify-content: center;
-      color: rgb(247, 214, 26);
-      font: 800 34px "Open Sans", "Segoe UI", Roboto, Arial, system-ui, sans-serif;
-      letter-spacing: 0.06em;
-      z-index: 10;
-      pointer-events: none;
+      overflow: hidden;
+      background: radial-gradient(ellipse at 50% 40%, #1d1630 0%, #0b0814 60%, #05030b 100%);
+      color: #fff;
+      font-family: "Open Sans", "Segoe UI", Roboto, Arial, system-ui, sans-serif;
+      transition: opacity 0.35s ease-out;
     }
-    .boot-error { color: #ff6b5e; font-size: 20px; padding: 24px; text-align: center; }
+    .boot.done { opacity: 0; pointer-events: none; }
+    /* bandes du drapeau qui défilent lentement (transform) */
+    .boot-stripes {
+      position: absolute;
+      left: -50%;
+      top: -50%;
+      width: 200%;
+      height: 200%;
+      opacity: 0.12;
+      background: repeating-linear-gradient(120deg, #0080f2 0 120px, #f7d61a 120px 150px, #d10f17 150px 230px, #f7d61a 230px 260px, #0080f2 260px 520px);
+      animation: boot-drift 14s linear infinite;
+    }
+    @keyframes boot-drift { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-520px, 0, 0); } }
+    .boot-box { position: relative; width: min(86vw, 560px); text-align: center; }
+    .boot-logo {
+      font-size: clamp(48px, 13vmin, 104px);
+      font-weight: 900;
+      line-height: 1;
+      color: #f7d61a;
+      -webkit-text-stroke: 0.12em #0d050d;
+      paint-order: stroke fill;
+      text-shadow: 0 4px 24px rgba(0, 0, 0, 0.6);
+      letter-spacing: 0.01em;
+    }
+    .boot-sub { margin-top: 0.5em; font-size: clamp(13px, 2.6vmin, 20px); font-weight: 800; letter-spacing: 0.22em; color: #fff; }
+    .boot-bar {
+      position: relative;
+      height: 14px;
+      margin: clamp(28px, 7vmin, 56px) auto 14px;
+      border-radius: 8px;
+      overflow: hidden;
+      background: rgba(255, 255, 255, 0.1);
+      transform: skewX(-6.84deg);
+    }
+    .boot-bar i {
+      position: absolute;
+      inset: 0;
+      transform-origin: 0 50%;
+      transform: scaleX(0.04);
+      background: linear-gradient(90deg, #f7d61a, #ffe866);
+      transition: transform 0.3s ease-out;
+    }
+    .boot-status { font-size: clamp(14px, 2.4vmin, 18px); font-weight: 700; color: rgba(255, 255, 255, 0.85); min-height: 1.4em; }
+    .boot-tip { margin-top: clamp(18px, 5vmin, 40px); font-size: clamp(13px, 2.2vmin, 17px); color: rgba(255, 255, 255, 0.6); line-height: 1.45; min-height: 3em; }
+    .boot-error .boot-status { color: #ff6b5e; }
+    @media (prefers-reduced-motion: reduce) { .boot-stripes { animation: none; } }
   </style>
 </head>
 <body>
   <canvas id="game"></canvas>
   <div id="ui"></div>
+  <div id="boot" class="boot" role="status" aria-live="polite">
+    <div class="boot-stripes"></div>
+    <div class="boot-box">
+      <div class="boot-logo">CATCH 243</div>
+      <div class="boot-sub">LE CATCH CONGOLAIS</div>
+      <div class="boot-bar"><i id="boot-fill"></i></div>
+      <div class="boot-status" id="boot-status">Chargement du jeu…</div>
+      <div class="boot-tip" id="boot-tip">Astuce : près de l'adversaire, PRISE déclenche une projection.</div>
+    </div>
+  </div>
   <script type="module" src="./src/app/main.js"></script>
 </body>
 </html>

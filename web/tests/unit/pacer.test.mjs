@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FramePacer, snapRefreshHz, divisorForCap } from '../../src/app/pacer.js';
 
-function simulate({ hz, seconds, cost, pacer, costFn }) {
+function simulate({ hz, seconds, cost, pacer, costFn, jsMs }) {
   const v = 1000 / hz;
   const shown = [];
   const starts = [];
@@ -23,7 +23,7 @@ function simulate({ hz, seconds, cost, pacer, costFn }) {
     const presentAt = Math.ceil((t + c) / v - 1e-9) * v; // affichée au rafraîchissement suivant la fin
     if (lastShown >= 0) shown.push({ t: presentAt, dt: presentAt - lastShown });
     lastShown = presentAt;
-    pacer.reportFrame(c, (shown.length ? shown[shown.length - 1].dt : v) / 1000);
+    pacer.reportFrame(jsMs ?? c, (shown.length ? shown[shown.length - 1].dt : v) / 1000);
   }
   return shown;
 }
@@ -157,4 +157,25 @@ test('cadence retenue tant que la qualité automatique peut réduire la résolut
   p.holdLoadIncrease = false;       // résolution au minimum : la cadence peut maintenant baisser
   simulate({ hz: 144, seconds: 3, pacer: p, costFn: () => 9 });
   assert.equal(p.divisor, 2);
+});
+
+test('rafale passagère d\'images manquées : la pleine cadence revient en quelques secondes', () => {
+  const p = new FramePacer({ mode: 'max' });
+  // 60 Hz, images légères sauf 0,5 s de surcharge à t = 3 s ; une image ratée isolée toutes les 2 s
+  const s = simulate({ hz: 60, seconds: 14, pacer: p,
+    costFn: (t) => ((t > 3000 && t < 3500) ? 25 : (Math.floor(t) % 2000 < 17 ? 20 : 1)) });
+  assert.equal(p.divisor, 1);
+  assert.ok(fps(s, 8000) > 57, `${fps(s, 8000)} i/s`);
+});
+
+test('surcharge durable : les nouveaux essais s\'espacent (pas d\'oscillation)', () => {
+  const p = new FramePacer({ mode: 'max' });
+  // le calcul JS semble léger (1 ms) mais l'image rate toujours à pleine cadence (GPU) :
+  // simulé par un coût réel de 20 ms à 60 Hz
+  const s = simulate({ hz: 60, seconds: 60, pacer: p, cost: 20, jsMs: 1 });
+  p._retryDelay >= 8 || assert.fail(`délai ${p._retryDelay}`);
+  const v = 1000 / 60;
+  const tail = s.filter((x) => x.t > 30000);
+  const regular = tail.filter((x) => Math.round(x.dt / v) === 2).length / tail.length;
+  assert.ok(regular > 0.85, `part d'images régulières ${regular}`);
 });

@@ -170,5 +170,13 @@ export function defaultCostumes(main, second, boots, accent) {
       boots: [0.12, 0.12, 0.14], accent: main, pattern: 1, unlock: '' },
     { name: 'Tenue de champion', trunks: [0.95, 0.78, 0.2], trunks2: [0.1, 0.1, 0.12],
       boots: [0.95, 0.78, 0.2], accent: [1, 1, 1], pattern: 2, unlock: 'tournament_win' },
+    // Tenues de la boutique (version HTML5) : achetées avec les pièces gagnées en combat.
+    // Ajoutées APRÈS les tenues d'origine pour garder leurs numéros (sauvegardes, Godot).
+    { name: 'Tenue Zaïre 74', trunks: [0.08, 0.55, 0.25], trunks2: [0.97, 0.84, 0.1],
+      boots: [0.08, 0.4, 0.2], accent: [0.9, 0.15, 0.1], pattern: 1, unlock: 'shop', price: 300 },
+    { name: 'Tenue Sapeur', trunks: [0.93, 0.42, 0.62], trunks2: [0.97, 0.97, 0.99],
+      boots: [0.95, 0.95, 0.98], accent: [0.08, 0.08, 0.1], pattern: 0, unlock: 'shop', price: 500 },
+    { name: 'Tenue Nuit de Kin', trunks: [0.06, 0.06, 0.09], trunks2: [0.1, 0.85, 0.95],
+      boots: [0.1, 0.1, 0.14], accent: [1.0, 0.2, 0.6], pattern: 2, unlock: 'shop', price: 800 },
   ];
 }

@@ -61,6 +61,13 @@ export class MenuStage {
     this._look = new THREE.Vector3();
     /** Portrait (absent de Godot) : combattant centré, sous le menu. */
     this._portrait = aspect < 1;
+    /**
+     * Cadrage : 'select' (combattant à gauche du centre, comme Godot) ou 'right' (accueil,
+     * boutique : combattant dans le tiers droit, libre à côté de la colonne de boutons).
+     * Le décalage du regard glisse doucement d'un cadrage à l'autre.
+     */
+    this._framing = 'select';
+    this._lookOff = 0.55;
     this.camera.fov = this._portrait ? 60 : 45;
     this.camera.updateProjectionMatrix();
     this.update(0);
@@ -81,8 +88,16 @@ export class MenuStage {
     this.actor.start(data);
   }
 
+  /** Change de cadrage ('select' | 'right'). */
+  setFraming(mode) {
+    this._framing = mode;
+  }
+
   /** @param {number} dt secondes */
   update(dt) {
+    // regard décalé : + = combattant à gauche de l'image, - = combattant à droite
+    const want = this._framing === 'right' ? -0.95 : 0.55;
+    this._lookOff += (want - this._lookOff) * Math.min(1, dt * 4);
     this.actor.update(dt);
     if (this.view) this.view.update(dt, 1);
     // caméra : légère dérive circulaire autour du combattant
@@ -93,7 +108,7 @@ export class MenuStage {
     // portrait : champ vertical élargi (60°) et regard plus haut : le combattant, en entier,
     // occupe la moitié basse de l'écran, sous les boutons
     if (this._portrait) this.camera.lookAt(this._look.set(t.x, t.y + 0.9, t.z));
-    else this.camera.lookAt(this._look.set(t.x + 0.55, t.y, t.z));
+    else this.camera.lookAt(this._look.set(t.x + this._lookOff, t.y, t.z));
     this.camera.updateMatrixWorld();
   }
 

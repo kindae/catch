@@ -57,6 +57,9 @@ export class FramePacer {
      * cadence divisée par deux.
      */
     this.holdLoadIncrease = false;
+    this._clock = 0;               // temps écoulé (s), pour les délais de nouvel essai
+    this._retryDelay = 2;          // délai avant de retenter la cadence supérieure (s)
+    this._lastRecoverAt = -1e9;
     this.rendered = 0;
     this.skipped = 0;
     this._updateDivisor();
@@ -148,28 +151,39 @@ export class FramePacer {
    * (cadence régulière plus basse) après des pertes répétées, on remonte avec de la marge.
    */
   reportFrame(workMs, dt) {
+    this._clock += dt;
+    // coût moyen (moyenne glissante) : une image lourde isolée ne bloque pas la remontée
+    this._workAvg = this._workAvg === undefined ? workMs : this._workAvg * 0.9 + workMs * 0.1;
     // « lourde » = assez longue pour déborder d'un rafraîchissement, même sur un écran rapide
     // dont on ne connaît pas encore la fréquence (2,5 ms < période d'un écran 360 Hz)
     this._prevBusy = workMs > Math.min(this.vsyncMs * 0.6, 2.5);
     // plus d'un rafraîchissement sur quatre manqué : cadence hachée -> on descend d'un cran
     if (this._missRate > 0.25 && this.loadDivisor < this.maxDivisor && !this.holdLoadIncrease) {
+      // échec juste après une remontée : la cadence supérieure ne tient pas, on attendra
+      // deux fois plus longtemps avant de la retenter (2 s, 4 s, 8 s… 30 s au plus)
+      this._retryDelay = this._clock - this._lastRecoverAt < 3 ? Math.min(30, this._retryDelay * 2) : 2;
       this.loadDivisor++;
       this._missRate = 0;
       this._okTime = 0;
       this._updateDivisor();
       return;
     }
-    // marge : le travail tient dans la moitié du budget de la cadence supérieure
-    const upperDivisor = Math.max(divisorForCap(this.refreshHz, this.capFps()), this.divisor - divisorForCap(this.refreshHz, this.capFps()));
-    const upperBudget = this.vsyncMs * upperDivisor;
-    if (this.loadDivisor > 1 && workMs < upperBudget * 0.5 && this._missRate < 0.02) {
+    // Remontée : notre calcul tient dans le budget de la cadence supérieure (avec marge).
+    // Une image manquée de temps en temps n'empêche pas l'essai (la version précédente
+    // exigeait 3 s sans aucun raté et pouvait rester bloquée en bas) ; si la cadence
+    // supérieure échoue, le délai double.
+    const base = divisorForCap(this.refreshHz, this.capFps());
+    const upperBudget = this.vsyncMs * Math.max(base, this.divisor - base);
+    if (this.loadDivisor > 1 && this._workAvg < upperBudget * 0.6 && this._missRate < 0.15) {
       this._okTime += dt;
-      if (this._okTime > 3) {
+      if (this._okTime > this._retryDelay) {
         this.loadDivisor--;
         this._okTime = 0;
+        this._missRate = 0;
+        this._lastRecoverAt = this._clock;
         this._updateDivisor();
       }
-    } else {
+    } else if (this._workAvg >= upperBudget * 0.6) {
       this._okTime = 0;
     }
   }

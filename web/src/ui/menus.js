@@ -23,9 +23,9 @@ export const BLUE = [0.0, 0.5, 0.95];
 let uiSound = null;
 /** Son joué par chaque bouton (Sfx.play('ui') dans Godot). */
 export function setUiSound(fn) { uiSound = fn; }
-function click() { if (uiSound) uiSound(); }
+export function click() { if (uiSound) uiSound(); }
 
-function el(tag, cls, parent, text) {
+export function el(tag, cls, parent, text) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
   if (text != null) e.textContent = text;
@@ -94,11 +94,11 @@ function slider(text, value, lo, hi, onChange, parent) {
   return row;
 }
 
-function panel(parent, cls = '') {
+export function panel(parent, cls = '') {
   return el('div', `c-panel ${cls}`.trim(), parent);
 }
 
-function label(text, parent, size = 22, color = null, cls = '') {
+export function label(text, parent, size = 22, color = null, cls = '') {
   const l = el('div', `c-label ${cls}`.trim(), parent, text);
   if (size !== 22) l.style.fontSize = `${size}px`;
   if (color) l.style.color = color;
@@ -126,7 +126,7 @@ export function clearScreen(root, slot = 'screen') {
   if (s) { m.delete(slot); s.destroy(); }
 }
 
-function mount(root, slot, cls, build) {
+export function mount(root, slot, cls, build) {
   clearScreen(root, slot);
   const layer = new UiLayer(root, `c243-screen ${cls}`);
   const screen = {
@@ -151,44 +151,11 @@ function mount(root, slot, cls, build) {
   return screen;
 }
 
-function place(e, x, y) {
+export function place(e, x, y) {
   e.style.position = 'absolute';
   e.style.left = `${x}px`;
   e.style.top = `${y}px`;
   return e;
-}
-
-// ================================================================== menu principal
-/**
- * @param {HTMLElement} root
- * @param {{onMode: (mode:number) => void, onOptions: () => void, onQuit?: () => void}} ctx
- */
-export function showMainMenu(root, ctx) {
-  return mount(root, 'screen', 'scr-main', (host, layer) => {
-    const grad = el('div', 'main-grad', host);
-    grad.style.height = `${layer.vh}px`;
-    const v = place(el('div', 'c-vbox main-vbox', host), 56, 22);
-    // portrait (absent de Godot, verrouillé en paysage) : boutons pleine largeur, assez hauts
-    // pour le toucher (>= 44 px réels) ; le combattant de présentation reste visible dessous
-    if (layer.portrait) v.style.width = `${layer.vw - 112}px`;
-    title('CATCH 243', 80, YELLOW, v);
-    title('LE CATCH CONGOLAIS', 26, [1, 1, 1], v);
-    el('div', 'c-spacer', v).style.height = '6px';
-    button('Combat rapide', () => ctx.onMode(Mode.QUICK), 360, v);
-    button('Entraînement', () => ctx.onMode(Mode.TRAINING), 360, v);
-    button('Tournoi de Kinshasa', () => ctx.onMode(Mode.TOURNAMENT), 360, v);
-    button('Survie', () => ctx.onMode(Mode.SURVIVAL), 360, v);
-    const career = button('Carrière  (bientôt)', () => {}, 360, v);
-    career.disabled = true;
-    button('Options', () => ctx.onOptions(), 360, v);
-    // Godot : « Quitter » hors mobile ; une page web ne peut pas se fermer elle-même,
-    // le bouton n'apparaît que si l'hôte (ex. application Capacitor) fournit onQuit.
-    if (ctx.onQuit) button('Quitter', () => ctx.onQuit(), 360, v);
-    const st = Game.stats;
-    const info = label(`Victoires : ${st.wins} / ${st.fights} combats   •   Record survie : ${st.survival_best}   •   v${VERSION}`,
-      host, 16, 'rgba(255,255,255,0.6)', 'main-info');
-    place(info, layer.vw - 560, layer.vh - 34);
-  });
 }
 
 // ================================================================== sélection
@@ -454,7 +421,7 @@ export function closePause(root) {
 // ================================================================== résultats
 /**
  * @param {HTMLElement} root
- * @param {{result: object, nextLabel: string, unlocked: string[],
+ * @param {{result: object, nextLabel: string, unlocked: string[], reward?: {total:number, lines:object[]},
  *          onNext: () => void, onRematch: () => void, onMainMenu: () => void}} ctx
  * Les boutons appellent Game.prepareNext() / Game.prepareRematch() avant le rappel.
  */
@@ -477,6 +444,12 @@ export function showResults(root, ctx) {
     if (Game.isTournamentChampion(r)) title('CHAMPION DE KINSHASA !', 36, YELLOW, v);
     if (Game.mode === Mode.SURVIVAL) label(`Série : ${Game.runWins} victoire(s)   •   Record : ${Game.stats.survival_best}`, v);
     for (const u of ctx.unlocked || []) label(`Débloqué : ${u}`, v, 22, cssColor(YELLOW));
+    if (ctx.reward && ctx.reward.total > 0) {
+      const row = el('div', 'res-coins', v);
+      el('span', 'coin', row);
+      el('span', 'res-coins-total', row, `+${ctx.reward.total} pièces`);
+      el('span', 'res-coins-detail', row, ctx.reward.lines.map((l) => `${l.text} +${l.coins}`).join('   •   '));
+    }
     const h = el('div', 'c-hbox res-actions', v);
     if (ctx.nextLabel && won) {
       button(`Suivant : ${ctx.nextLabel}`, () => { Game.prepareNext(); ctx.onNext(); }, 330, h);

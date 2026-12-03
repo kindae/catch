@@ -127,10 +127,18 @@ export async function runBench(opts) {
         includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
     }
     const heap = [];
+    const pacerTrace = [];
     const tEnd = Date.now() + opts.duration * 1000;
     while (Date.now() < tEnd) {
       await page.waitForTimeout(1000);
       heap.push(await page.evaluate(() => (performance.memory ? performance.memory.usedJSHeapSize / 1048576 : 0)));
+      // état du régulateur de cadence (absent dans la version de départ)
+      pacerTrace.push(await page.evaluate(() => {
+        const l = window.__catch243.loop;
+        const p = l && l.pacer;
+        return p ? { hz: p.refreshHz, div: p.divisor, load: p.loadDivisor, miss: Math.round(p._missRate * 100) / 100,
+          work: Math.round((l.lastWorkMs || 0) * 100) / 100, scale: window.__catch243.app.autoQuality ? window.__catch243.app.autoQuality.scale : null } : null;
+      }));
     }
     const snap = await page.evaluate(() => window.__catch243.profiler.snapshot());
     const programs1 = await progCount();
@@ -187,6 +195,7 @@ export async function runBench(opts) {
         // nombre de chutes du tas > 1 Mo = passages du ramasse-miettes (proxy des allocations)
         gcDrops: heap.reduce((n, v, i) => n + (i > 0 && heap[i - 1] - v > 1 ? 1 : 0), 0) },
       alloc,
+      pacerTrace,
       shaderPrograms: { atStart: programs0, atEnd: programs1, compiledDuringRun: programs1 - programs0 },
       longTasks: { count: extra.longTasks.length, worst: Math.max(0, ...extra.longTasks) },
       pilot: extra.pilot,
