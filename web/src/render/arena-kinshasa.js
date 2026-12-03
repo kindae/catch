@@ -181,8 +181,8 @@ export class KinshasaArena {
     this._pieces.push({ geo, mat, cast: true });
   }
 
-  _label(text, pos, rotY, size = 96, color = WHITE, outline = [0, 0, 0, 1]) {
-    this._labels.push({ text, pos: pos.clone(), rotY, size, color, outline });
+  _label(text, pos, rotY, size = 96, color = WHITE, outline = [0, 0, 0, 1], maxWidth = Infinity) {
+    this._labels.push({ text, pos: pos.clone(), rotY, size, color, outline, maxWidth });
   }
 
   // ------------------------------------------------------------------ environnement
@@ -347,9 +347,10 @@ export class KinshasaArena {
         }
         this._box([4.6, 1.1, 0.12], pos, this._unshaded(cols[idx % cols.length], 0.8), false, [0, ry, 0]);
         // Écart volontaire avec Godot : le texte y était tourné de ry + 180°, donc vu de dos
-        // depuis le ring et masqué (Label3D non double face) ; ici il fait face au ring.
+        // depuis le ring et masqué (Label3D non double face) ; ici il fait face au ring,
+        // réduit si besoin pour tenir dans la largeur du panneau (4,6 m, marge comprise).
         const lp = pos.clone().add(new Vector3(-pos.x, 0, -pos.z).normalize().multiplyScalar(0.08));
-        this._label(ads[idx % ads.length], lp, ry, 90, WHITE, [0, 0, 0, 0.8]);
+        this._label(ads[idx % ads.length], lp, ry, 90, WHITE, [0, 0, 0, 0.8], 4.3);
         idx++;
       }
     }
@@ -578,7 +579,10 @@ export class KinshasaArena {
     const geos = [];
     for (const l of this._labels) {
       const r = regions.get(`${l.text}|${l.size}|${l.color}|${l.outline}`);
-      const geo = new PlaneGeometry(r.w * LABEL_PIXEL, r.h * LABEL_PIXEL);
+      // largeur du texte seul (sans marge ni contour) bornée par maxWidth : réduction uniforme
+      const textW = (r.w - LABEL_OUTLINE * 2 - 8) * LABEL_PIXEL;
+      const k = Math.min(1, l.maxWidth / textW);
+      const geo = new PlaneGeometry(r.w * LABEL_PIXEL * k, r.h * LABEL_PIXEL * k);
       const uv = geo.attributes.uv;
       const u0 = r.x / ATLAS_W;
       const u1 = (r.x + r.w) / ATLAS_W;

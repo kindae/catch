@@ -633,3 +633,33 @@ describe('événements', () => {
     assert.deepEqual([...names].sort(), ['finished', 'phase']);
   });
 });
+
+describe('présentation (intro)', () => {
+  const introMatch = (skipProvider) => {
+    let calls = 0;
+    const cmd = new FighterCmd();
+    cmd.press('kick');
+    const m = new Match({
+      p1: Roster.byId('mokonzi'), p2: Roster.byId('nkosi'),
+      inputProvider: () => { calls++; return cmd; }, skipProvider,
+    });
+    return { m, calls: () => calls };
+  };
+
+  test("l'intro ne lit pas la commande du joueur et n'est pas passée par une autre action", () => {
+    const { m, calls } = introMatch(null);
+    for (let i = 0; i < 100; i++) m.step();
+    assert.equal(m.phase, Phase.INTRO, 'un appui « pied » ne passe pas l\'intro');
+    assert.equal(calls(), 0, 'next_cmd() n\'est pas appelé pendant INTRO (match.gd)');
+  });
+
+  test('POING (skipProvider) passe l\'intro après 20 ticks, pas avant', () => {
+    let want = false;
+    const { m } = introMatch(() => want);
+    want = true;
+    for (let i = 0; i < 20; i++) m.step();
+    assert.equal(m.phase, Phase.INTRO, 'phase_t > 20 requis');
+    m.step();
+    assert.equal(m.phase, Phase.ROUND_START);
+  });
+});

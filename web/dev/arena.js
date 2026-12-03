@@ -33,6 +33,12 @@ const profile = profileFor(tier);
 const canvas = document.getElementById('c');
 const info = document.getElementById('info');
 const R = createRenderer(canvas, profile, { updateStyle: false, width: innerWidth, height: innerHeight });
+// statistiques cumulées sur toutes les passes de l'image (post-traitement compris)
+R.renderer.info.autoReset = false;
+function renderFrame() {
+  R.renderer.info.reset();
+  R.render(scene, activeCamera());
+}
 const scene = new Scene();
 const arena = new KinshasaArena(profile);
 scene.add(arena.object3d);
@@ -173,13 +179,19 @@ function describe() {
 }
 
 if (shot) {
-  const steps = Math.round(SHOT_T / DT);
-  for (let i = 0; i < steps; i++) simulate(DT);
-  // première image : compilation des shaders ; seconde : image stable capturée
-  R.render(scene, activeCamera());
-  R.render(scene, activeCamera());
-  window.__arena = { describe: describe(), calls: R.renderer.info.render.calls };
-  requestAnimationFrame(() => { window.__shotReady = true; });
+  try {
+    const steps = Math.round(SHOT_T / DT);
+    for (let i = 0; i < steps; i++) simulate(DT);
+    // première image : compilation des shaders ; seconde : image stable capturée
+    renderFrame();
+    renderFrame();
+    window.__arena = { describe: describe(), calls: R.renderer.info.render.calls };
+    requestAnimationFrame(() => { window.__shotReady = true; });
+  } catch (e) {
+    // échec immédiat signalé au script de capture (au lieu d'attendre le délai maximal)
+    window.__shotError = String(e && e.stack || e);
+    throw e;
+  }
 } else {
   let last = performance.now();
   let acc = 0;
@@ -189,7 +201,7 @@ if (shot) {
     acc += Math.min(0.1, (now - last) / 1000);
     last = now;
     while (acc >= DT) { simulate(DT); acc -= DT; }
-    R.render(scene, activeCamera());
+    renderFrame();
     frames++;
     if (now - fpsT > 500) {
       info.textContent = `${describe()}\n${Math.round(frames * 1000 / (now - fpsT))} i/s`;

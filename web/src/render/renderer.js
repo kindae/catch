@@ -89,7 +89,14 @@ export function createRenderer(canvas, profile, opts = {}) {
     bloomPass = null;
   }
 
+  // Redimensionner le canevas vide son tampon : si cela arrive APRÈS le rendu d'une image
+  // (résolution adaptative, rotation…), le navigateur affiche du noir. Les changements de
+  // taille sont donc mémorisés et appliqués juste avant le rendu suivant.
+  let sizeDirty = false;
+  function requestSize() { sizeDirty = true; }
+
   function applySize() {
+    sizeDirty = false;
     renderer.setPixelRatio(pixelRatio);
     renderer.setSize(width, height, updateStyle);
     if (composer) {
@@ -114,6 +121,7 @@ export function createRenderer(canvas, profile, opts = {}) {
       const t0 = Profiler.t();
       // TIME de Godot : secondes depuis le démarrage, boucle à 3600 s
       shaderTime.value = ((performance.now() - startT) / 1000) % 3600;
+      if (sizeDirty) applySize();
       if (composer) {
         renderPass.scene = scene;
         renderPass.camera = camera;
@@ -128,19 +136,19 @@ export function createRenderer(canvas, profile, opts = {}) {
     resize(w, h) {
       width = Math.max(1, w | 0);
       height = Math.max(1, h | 0);
-      applySize();
+      requestSize();
     },
 
     /** Échelle de résolution 3D (Settings.set_render_scale) : pixelRatio = dpr x échelle. */
     setScale(s) {
       pixelRatio = deviceRatio() * s;
-      applySize();
+      requestSize();
     },
 
     /** Densité de rendu imposée directement (budget de pixels, qualité automatique). */
     setPixelRatio(r) {
       pixelRatio = r;
-      applySize();
+      requestSize();
     },
 
     /**
@@ -157,7 +165,7 @@ export function createRenderer(canvas, profile, opts = {}) {
         if (prof.glow) buildComposer();
       }
       pixelRatio = deviceRatio() * prof.scale;
-      applySize();
+      requestSize();
     },
 
     dispose() {

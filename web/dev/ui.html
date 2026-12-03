@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Catch 243 — banc visuel de l'interface</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #07060c; }
+    /* fond : capture de l'arène si disponible (dev/out), sinon dégradé sombre */
+    #root {
+      position: fixed; inset: 0; overflow: hidden; touch-action: none;
+      background:
+        url("./out/arena-q2-fight.png") center / cover no-repeat,
+        radial-gradient(ellipse at 60% 70%, #3a2a1a 0%, #120d14 55%, #050409 100%);
+    }
+    #err { position: fixed; left: 8px; bottom: 8px; color: #f66; font: 14px monospace; white-space: pre; z-index: 9; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <div id="err"></div>
+  <script type="module" src="./ui.js"></script>
+</body>
+</html>

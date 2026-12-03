@@ -47,7 +47,10 @@ async function main() {
   const opts = parseArgs(process.argv);
   const [w, h] = opts.size.split('x').map(Number);
   fs.mkdirSync(OUT, { recursive: true });
-  const vite = spawn('npx', ['vite', '--port', String(PORT), '--strictPort'], { cwd: WEB, stdio: ['ignore', 'pipe', 'pipe'] });
+  // Vite lancé directement par node (et non via npx, dont l'arrêt laissait vivre le serveur
+  // et empêchait le script de se terminer)
+  const viteBin = path.join(WEB, 'node_modules', 'vite', 'bin', 'vite.js');
+  const vite = spawn(process.execPath, [viteBin, '--port', String(PORT), '--strictPort'], { cwd: WEB, stdio: ['ignore', 'pipe', 'pipe'] });
   vite.stderr.on('data', (d) => process.stderr.write(`[vite] ${d}`));
   let browser = null;
   let failures = 0;
@@ -66,7 +69,9 @@ async function main() {
         const t0 = Date.now();
         await page.goto(url);
         try {
-          await page.waitForFunction(() => window.__shotReady === true, null, { timeout: 240000, polling: 500 });
+          await page.waitForFunction(() => window.__shotReady === true || !!window.__shotError, null, { timeout: 240000, polling: 500 });
+          const err = await page.evaluate(() => window.__shotError || null);
+          if (err) throw new Error(err);
         } catch (e) {
           failures++;
           console.log(`ÉCHEC q=${q} view=${view} : ${e.message}`);
@@ -78,7 +83,7 @@ async function main() {
         await page.screenshot({ path: file });
         const desc = await page.evaluate(() => window.__arena && window.__arena.describe);
         console.log(`${file}  (${((Date.now() - t0) / 1000).toFixed(1)} s)\n  ${String(desc).replace(/\n/g, '\n  ')}`);
-        for (const line of errors) console.log(`  ${line}`);
+        for (const line of errors) if (!line.includes('GPU stall')) console.log(`  ${line}`);
         await page.close();
       }
     }

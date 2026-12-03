@@ -10,6 +10,14 @@ import { Profiler } from '../perf/profiler.js';
 export const CamMode = Object.freeze({ FIGHT: 0, FOCUS: 1, INTRO: 2, GRAB: 3 });
 
 const DEG = Math.PI / 180;
+/** Champ vertical de Godot (Camera3D.fov, conservé en hauteur). */
+const FOV_GODOT = 50.0;
+/** Format de référence du jeu Godot (paysage uniquement : orientation sensor_landscape). */
+const REF_ASPECT = 16 / 9;
+/** Champ vertical maximal en portrait (au-delà, la déformation des bords devient gênante). */
+const FOV_PORTRAIT_MAX = 70.0;
+/** Recul maximal de la caméra en portrait (combiné au champ élargi). */
+const DIST_PORTRAIT_MAX = 1.2;
 const UP = new Vector3(0, 1, 0);
 const AXIS_X = new Vector3(1, 0, 0);
 const AXIS_Y = new Vector3(0, 1, 0);
@@ -48,6 +56,9 @@ export class FightCamera extends PerspectiveCamera {
    */
   constructor(getPos, aspect = 16 / 9) {
     super(50, aspect, 0.1, 120.0);
+    // PerspectiveCamera pose une propriété d'instance `focus` (distance de mise au point
+    // stéréo, inutilisée ici) qui masquerait la méthode focus() de la classe : on la retire.
+    delete this.focus;
     this.name = 'FightCamera';
     this.getPos = getPos;
     this.mode = CamMode.FIGHT;
@@ -65,7 +76,35 @@ export class FightCamera extends PerspectiveCamera {
     this._trauma = 0.0;
     this._noiseT = 0.0;
     this._sideDir = new Vector3(0, 0, 1);
-    this._fovBase = 50.0;
+    this._fovBase = FOV_GODOT;
+    /** Recul de la caméra de combat (1 en paysage). */
+    this._distScale = 1.0;
+    this._fitAspect(aspect);
+    this.fov = this._fovBase;
+    this.updateProjectionMatrix();
+  }
+
+  /**
+   * Écart voulu avec Godot (jeu uniquement en paysage) : en portrait (aspect < 1), le champ
+   * vertical de 50° laisserait un champ horizontal trop étroit et couperait les combattants.
+   * On élargit le champ vertical pour retrouver le champ horizontal 16:9 (plafonné à 70°),
+   * puis on recule la caméra de combat pour combler une partie du reste (plafonné à x1,2 :
+   * au-delà, les combattants deviennent minuscules sur un téléphone).
+   * En paysage, rien ne change : 50° vertical comme Godot.
+   */
+  _fitAspect(aspect) {
+    if (aspect >= 1.0) {
+      this._fovBase = FOV_GODOT;
+      this._distScale = 1.0;
+      return;
+    }
+    const tRef = Math.tan(FOV_GODOT * 0.5 * DEG) * REF_ASPECT / aspect;
+    const fov = Math.min(FOV_PORTRAIT_MAX, 2 * Math.atan(tRef) / DEG);
+    // fondu entre aspect 1 et 0,75 : pas de saut au passage paysage/portrait
+    const k = Math.min(1, (1 - aspect) / (1 - 0.75));
+    this._fovBase = FOV_GODOT + (fov - FOV_GODOT) * k;
+    const have = Math.tan(this._fovBase * 0.5 * DEG);
+    this._distScale = Math.min(DIST_PORTRAIT_MAX, Math.max(1, (tRef / have) * k + (1 - k)));
   }
 
   /** Position d'une cible : index de combattant, vecteur, ou objet avec `position`. */
@@ -141,6 +180,9 @@ export class FightCamera extends PerspectiveCamera {
   /** Ajuste le rapport largeur/hauteur. */
   resize(w, h) {
     this.aspect = w / Math.max(1, h);
+    const before = this._fovBase;
+    this._fitAspect(this.aspect);
+    this.fov += this._fovBase - before;
     this.updateProjectionMatrix();
   }
 
@@ -180,6 +222,7 @@ export class FightCamera extends PerspectiveCamera {
         dist = 3.6;
         h = 1.5;
       }
+      dist *= this._distScale;
       const hy = Math.max(_a.y, _b.y) * 0.5;
       _desired.copy(_mid).addScaledVector(this._sideDir, dist);
       _desired.y += h + hy;

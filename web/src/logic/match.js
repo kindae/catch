@@ -81,16 +81,19 @@ export class Match {
    * @param {number} [o.carryHpRatio] vie reportée du joueur 1 (survie, 1re manche)
    * @param {boolean} [o.survival]
    * @param {(index:number) => FighterCmd|null} [o.inputProvider] commande du joueur humain
+   * @param {() => boolean} [o.skipProvider] « passer la présentation » demandé pendant ce tick
+   *   (POING au clavier/manette ou n'importe quel bouton tactile, comme match.gd)
    * @param {number} [o.seed] graine des IA (aléatoire si absente)
    */
   constructor({ p1, p2, ai1Level = null, ai2Level = null, training = false, roundsToWin = 2,
-    headless = false, carryHpRatio = 1, survival = false, inputProvider = null, seed } = {}) {
+    headless = false, carryHpRatio = 1, survival = false, inputProvider = null, skipProvider = null, seed } = {}) {
     this.headless = headless;
     this.training = training;
     this.roundsToWin = roundsToWin;
     this.carryHpRatio = carryHpRatio;
     this.survival = survival;
     this.inputProvider = inputProvider;
+    this.skipProvider = skipProvider;
     this.aiVsAi = ai1Level != null && ai2Level != null;
     this.halfExtent = HALF_EXTENT;
     this.seed = seed ?? ((Math.random() * 4294967296) >>> 0);
@@ -300,11 +303,9 @@ export class Match {
   _skipRequested() {
     let skip = this._skip;
     this._skip = false;
-    // Équivalent de « punch pressé / toucher l'écran » : toute action du joueur humain
-    if (this.ais[0] === null && this.inputProvider !== null) {
-      const c = this.inputProvider(0);
-      if (c && c.pressed.size > 0) skip = true;
-    }
+    // match.gd : Input.is_action_just_pressed(&"punch") ou un appui tactile quelconque.
+    // On n'appelle PAS inputProvider ici : Godot ne lit pas next_cmd() pendant l'intro.
+    if (this.skipProvider !== null && this.skipProvider()) skip = true;
     return skip;
   }
 

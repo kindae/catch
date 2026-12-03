@@ -7,3 +7,4 @@ android/build/
 android/.gradle/
 android/app/src/main/assets/public/
 *.keystore
+dev/out/

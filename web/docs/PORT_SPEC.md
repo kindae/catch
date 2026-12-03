@@ -82,7 +82,7 @@ Ports 1:1 des méthodes de `scripts/combat/fighter.gd` en camelCase.
 export const Phase = { INTRO, ROUND_START, FIGHT, ROUND_END, MATCH_END }
 export class Match {
   constructor({ p1, p2, ai1Level|null, ai2Level|null, training=false, roundsToWin=2,
-                headless=false, carryHpRatio=1, survival=false, inputProvider })
+                headless=false, carryHpRatio=1, survival=false, inputProvider, skipProvider })
   fighters: [Fighter, Fighter]; phase; phaseT; roundNum; wins; timerFrames; hitstop;
   timeScale   // 1 normalement, <1 pendant les ralentis : la boucle l'applique
   events: Emitter
@@ -93,6 +93,9 @@ export class Match {
 }
 ```
 `inputProvider(index) -> FighterCmd|null` fournit la commande du joueur humain (null = IA).
+`skipProvider() -> bool` : « passer la présentation » pendant INTRO (POING au clavier/manette ou
+n'importe quel bouton tactile : `PlayerInput.consumeSkip()`). `inputProvider` n'est jamais appelé
+pendant INTRO (comme `next_cmd()` dans match.gd).
 **Match n'appelle jamais le rendu, le son ou l'interface** : il émet des événements.
 Événements de `match.events` (arguments entre accolades = un objet) :
 
@@ -184,3 +187,22 @@ Sous-systèmes nommés : `logic` (dont `ai`, `logic.fighters`, `logic.collide`, 
 ## Tests
 - `npm test` : tests unitaires Node (`node --test tests/unit/`).
 - `npm run selftest` : port de `--selftest` (combats IA contre IA headless, validation des données).
+
+## Écarts volontaires avec Godot (documentés)
+- **Pas de corps procédural de repli** (`use_skinned_models = false` / modèle absent dans
+  `fighter_rig.gd`) : le mannequin GLB fait partie du build web ; s'il ne se charge pas, le jeu
+  affiche une erreur de chargement. La clé `useSkinnedModels` reste sauvegardée (compatibilité),
+  mais n'est lue par personne ; le réglage n'apparaît ni dans les Options Godot ni dans le web.
+- **Portrait** (Godot est verrouillé en paysage) : caméra de combat à champ élargi (champ
+  horizontal 16:9 visé, 70° vertical au plus) et recul x1,2 au plus ; scène de menu centrée
+  sous les boutons (champ 60°) ; boutons du menu pleine largeur (84 px virtuels) ; textes de la
+  fiche de sélection et libellés tactiles agrandis. Le paysage reste identique à Godot.
+- **Options** : « Retour » hors de la zone qui défile (sinon hors écran en 1280 x 720), bas de
+  la liste estompé tant qu'il reste des réglages cachés.
+- **Pause** : contenu à y = 156 (au lieu de 50) pour ne pas recouvrir les jauges ni le chrono.
+- **Coque d'aura et émission du corps** calculées en linéaire, comme le rendu Godot « Mobile »
+  (Vulkan) du jeu : en sRGB (« Compatibility »), le combattant transformé saturait en orange.
+- **Bouton Retour Android** : plugin Capacitor App (`backButton`, `exitApp()` sur l'accueil) quand
+  `window.Capacitor` est présent, sinon événement `backbutton` / `popstate`.
+- **Redimensionnement du rendu** différé au début de l'image suivante (`renderer.js`) : un
+  `setSize` après le rendu vidait le canevas (image noire pendant la résolution adaptative).

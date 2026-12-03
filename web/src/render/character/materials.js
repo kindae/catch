@@ -201,7 +201,9 @@ function patchBody(shader) {
     .replace('#include <color_fragment>', '#include <color_fragment>\n' + BODY_COLOR)
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n\troughnessFactor = cbRough;')
     .replace('#include <emissivemap_fragment>',
-      '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += cbSrgbToLinear( vec3( cbFlash ) * 0.9 + cbGlowColor * cbGlow * ( cbPm * 2.5 + 0.08 ) );');
+      // émission en linéaire (rendu Godot « Mobile ») : glow_color est une source_color
+      // (convertie), le flash une valeur brute ; en sRGB, les rayures (× 2,5) brûlaient
+      '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += vec3( cbFlash ) * 0.9 + cbSrgbToLinear( cbGlowColor ) * cbGlow * ( cbPm * 2.5 + 0.08 );');
   // SPECULAR de Godot : F0 = 0.16 × specular² (au lieu du 0.04 fixe de Three.js)
   f = f.replace('#include <lights_physical_fragment>', replaceOrWarn(THREE.ShaderChunk.lights_physical_fragment,
     'material.specularColor = vec3( 0.04 );', 'material.specularColor = vec3( 0.16 * cbSpec * cbSpec );'));

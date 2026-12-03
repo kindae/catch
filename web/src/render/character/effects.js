@@ -41,12 +41,13 @@ uniform float uSpeed;
 varying vec3 vNormalV;
 varying vec3 vViewV;
 varying vec2 vUvA;
-${CB_SRGB_TO_LINEAR}
 void main() {
 	float f = pow( 1.0 - clamp( dot( normalize( vNormalV ), normalize( vViewV ) ), 0.0, 1.0 ), 2.2 );
 	float flick = 0.75 + 0.25 * sin( uTime * uSpeed * 7.0 + vUvA.y * 20.0 );
-	// couleur calculée en sRGB puis convertie (rendu Godot « Compatibility »)
-	gl_FragColor = vec4( cbSrgbToLinear( uColor * 2.2 ), clamp( f * uIntensity * flick, 0.0, 1.0 ) );
+	// couleur LINÉAIRE × 2,2 comme le rendu Godot « Mobile » (Vulkan, celui du jeu) où
+	// source_color convertit d'abord aura_color en linéaire. Calculer en sRGB puis convertir
+	// (rendu « Compatibility ») donnait ~2,5 x plus de rouge : silhouette orange uniforme.
+	gl_FragColor = vec4( uColor * 2.2, clamp( f * uIntensity * flick, 0.0, 1.0 ) );
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>
 }
@@ -60,7 +61,7 @@ export function createAuraMaterial(color) {
   return new THREE.ShaderMaterial({
     name: 'aura',
     uniforms: {
-      uColor: { value: color.clone() },
+      uColor: { value: color.clone().convertSRGBToLinear() },
       uIntensity: { value: 0 },
       uGrow: { value: 0.025 },
       uSpeed: { value: 3.0 },
