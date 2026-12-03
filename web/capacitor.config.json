@@ -1,0 +1,10 @@
+{
+  "appId": "com.catch243.game",
+  "appName": "Catch 243",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#0b1430",
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  }
+}

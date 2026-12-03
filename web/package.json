@@ -1,0 +1,26 @@
+{
+  "name": "catch243-web",
+  "private": true,
+  "version": "0.4.0",
+  "description": "Catch 243 — jeu de catch congolais 3D en HTML5 (Three.js)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 4173",
+    "test": "node --test tests/unit/*.test.mjs",
+    "selftest": "node tests/selftest.mjs",
+    "test:e2e": "node tests/e2e/run.mjs",
+    "bench": "node bench/bench.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.2.1",
+    "@capacitor/app": "^6.0.2",
+    "@capacitor/core": "^6.2.1",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.2.1",
+    "vite": "8.4.1"
+  }
+}

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Galerie des poses</title>
+  <style>
+    :root { --fond: #1b1f28; --texte: #ffffff; }
+    html, body { margin: 0; height: 100%; background: var(--fond); overflow: hidden; }
+    canvas { display: block; }
+    #labels { position: fixed; inset: 0; pointer-events: none; }
+    .lbl {
+      position: absolute; transform: translate(-50%, -50%);
+      font: 600 28px/1 system-ui, sans-serif; color: var(--texte);
+      text-shadow: 0 0 3px #000, 0 0 3px #000; white-space: nowrap;
+    }
+    #err { position: fixed; left: 8px; bottom: 8px; color: #f66; font: 14px monospace; white-space: pre; }
+  </style>
+</head>
+<body>
+  <div id="labels"></div>
+  <div id="err"></div>
+  <script type="module" src="./gallery.js"></script>
+</body>
+</html>

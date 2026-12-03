@@ -1,0 +1,11 @@
+node_modules/
+dist/
+bench/results/
+tests/e2e/out/
+android/app/build/
+android/build/
+android/.gradle/
+android/app/src/main/assets/public/
+*.keystore
+dev/out/
+dist-oldpacer/
