@@ -197,3 +197,19 @@ test('hoquets brefs du navigateur (≈ 250 ms toutes les 3 s) : pas de chute à 
   const full = tail.filter((x) => Math.round(x.dt / v) === 1).length / tail.length;
   assert.ok(full > 0.9, `part d'images à pleine cadence ${full}`);
 });
+
+test('ratés fréquents mais jamais en rafale (1 image sur 5) : 30 i/s réguliers', () => {
+  const p = new FramePacer({ mode: 'max' });
+  // 60 Hz : une image sur cinq déborde (GPU juste à la limite) -> 20 % d'images doublées
+  let i = 0;
+  const s = simulate({ hz: 60, seconds: 20, pacer: p, jsMs: 0.5,
+    costFn: (t) => (t < 1000 ? 0.5 : (i++ % 5 === 4 ? 20 : 0.5)) });
+  assert.equal(p.divisor, 2);
+  // départs d'image (voir le test 5 / 9 ms) : un tous les 2 rafraîchissements après le 3e essai
+  const v = 1000 / 60;
+  const st = s.starts.filter((t) => t > 12500);
+  const gaps = st.slice(1).map((t, k) => Math.round((t - st[k]) / v));
+  const regular = gaps.filter((g) => g === 2).length / gaps.length;
+  assert.ok(regular > 0.95, `part de départs réguliers ${regular}`);
+  assert.ok(p._retryDelay >= 8, `délai ${p._retryDelay}`);
+});

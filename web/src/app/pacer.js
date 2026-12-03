@@ -52,6 +52,7 @@ export class FramePacer {
     this._prevBusy = false;        // l'image précédente a-t-elle occupé la page longtemps ?
     this._okTime = 0;
     this._overTime = 0;            // durée continue de surcharge (s), voir reportFrame
+    this._missLong = 0;            // taux de ratés sur une fenêtre longue (~2 s)
     /**
      * Vrai = ne pas baisser la cadence pour l'instant : la qualité automatique peut encore
      * réduire la résolution (goulot = dessin). On préfère une image un peu moins fine à une
@@ -138,7 +139,9 @@ export class FramePacer {
     // rafraîchissements manqués depuis la dernière image rendue (l'appareil ne suit pas)
     if (this._lastRenderT >= 0) {
       const elapsedVs = Math.round((t - this._lastRenderT) / this.vsyncMs);
-      this._missRate = this._missRate * 0.95 + (elapsedVs > this.divisor ? 0.05 : 0);
+      const miss = elapsedVs > this.divisor ? 1 : 0;
+      this._missRate = this._missRate * 0.95 + miss * 0.05;
+      this._missLong = this._missLong * 0.99 + miss * 0.01;
     }
     this._lastRenderIdx = idx;
     this._lastRenderT = t;
@@ -162,9 +165,14 @@ export class FramePacer {
     // on descend d'un cran. Sans cette durée minimale, un hoquet du navigateur de ~0,1 à 0,3 s
     // (ramasse-miettes, compositeur, notification) suffisait à passer à 30 i/s pendant 2 s :
     // mesuré sur le banc (fin-c60 : 55 i/s et 267 à-coups pour un travail JS de 0,5 ms).
+    // Second critère, fenêtre longue : plus d'une image sur huit ratée en moyenne sur ~2 s,
+    // même sans rafale (GPU juste à la limite) : 30 i/s réguliers valent mieux que 50 hachés
+    // (mesuré : 50 i/s et 601 à-coups sans ce critère, essai abp-new-c60-2).
     this._overTime = this._missRate > 0.25 ? this._overTime + dt : 0;
-    if (this._overTime >= 0.4 && this.loadDivisor < this.maxDivisor && !this.holdLoadIncrease) {
+    const overloaded = this._overTime >= 0.4 || this._missLong > 0.12;
+    if (overloaded && this.loadDivisor < this.maxDivisor && !this.holdLoadIncrease) {
       this._overTime = 0;
+      this._missLong = 0;
       // échec juste après une remontée : la cadence supérieure ne tient pas, on attendra
       // deux fois plus longtemps avant de la retenter (2 s, 4 s, 8 s… 30 s au plus)
       this._retryDelay = this._clock - this._lastRecoverAt < 3 ? Math.min(30, this._retryDelay * 2) : 2;
@@ -186,6 +194,7 @@ export class FramePacer {
         this.loadDivisor--;
         this._okTime = 0;
         this._missRate = 0;
+        this._missLong = 0;
         this._lastRecoverAt = this._clock;
         this._updateDivisor();
       }
