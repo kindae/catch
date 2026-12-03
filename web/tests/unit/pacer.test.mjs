@@ -179,3 +179,21 @@ test('surcharge durable : les nouveaux essais s\'espacent (pas d\'oscillation)',
   const regular = tail.filter((x) => Math.round(x.dt / v) === 2).length / tail.length;
   assert.ok(regular > 0.85, `part d'images régulières ${regular}`);
 });
+
+test('hoquets brefs du navigateur (≈ 250 ms toutes les 3 s) : pas de chute à 30 i/s', () => {
+  const p = new FramePacer({ mode: 'max' });
+  // 60 Hz, images légères ; toutes les 3 s, 250 ms où chaque image rate (navigateur occupé)
+  let drops = 0;
+  let prev = 1;
+  const s = simulate({ hz: 60, seconds: 30, pacer: p, jsMs: 0.5,
+    costFn: (t) => {
+      if (p.divisor > prev) drops++;
+      prev = p.divisor;
+      return (t > 2000 && t % 3000 < 250) ? 20 : 0.5;
+    } });
+  assert.equal(drops, 0, `${drops} chute(s) de cadence`);
+  const v = 1000 / 60;
+  const tail = s.filter((x) => x.t > 2000);
+  const full = tail.filter((x) => Math.round(x.dt / v) === 1).length / tail.length;
+  assert.ok(full > 0.9, `part d'images à pleine cadence ${full}`);
+});

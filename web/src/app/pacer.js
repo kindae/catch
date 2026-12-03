@@ -51,6 +51,7 @@ export class FramePacer {
     this._missRate = 0;            // taux de rafraîchissements manqués (moyenne glissante)
     this._prevBusy = false;        // l'image précédente a-t-elle occupé la page longtemps ?
     this._okTime = 0;
+    this._overTime = 0;            // durée continue de surcharge (s), voir reportFrame
     /**
      * Vrai = ne pas baisser la cadence pour l'instant : la qualité automatique peut encore
      * réduire la résolution (goulot = dessin). On préfère une image un peu moins fine à une
@@ -157,8 +158,13 @@ export class FramePacer {
     // « lourde » = assez longue pour déborder d'un rafraîchissement, même sur un écran rapide
     // dont on ne connaît pas encore la fréquence (2,5 ms < période d'un écran 360 Hz)
     this._prevBusy = workMs > Math.min(this.vsyncMs * 0.6, 2.5);
-    // plus d'un rafraîchissement sur quatre manqué : cadence hachée -> on descend d'un cran
-    if (this._missRate > 0.25 && this.loadDivisor < this.maxDivisor && !this.holdLoadIncrease) {
+    // plus d'un rafraîchissement sur quatre manqué PENDANT AU MOINS 0,4 s : cadence hachée ->
+    // on descend d'un cran. Sans cette durée minimale, un hoquet du navigateur de ~0,1 à 0,3 s
+    // (ramasse-miettes, compositeur, notification) suffisait à passer à 30 i/s pendant 2 s :
+    // mesuré sur le banc (fin-c60 : 55 i/s et 267 à-coups pour un travail JS de 0,5 ms).
+    this._overTime = this._missRate > 0.25 ? this._overTime + dt : 0;
+    if (this._overTime >= 0.4 && this.loadDivisor < this.maxDivisor && !this.holdLoadIncrease) {
+      this._overTime = 0;
       // échec juste après une remontée : la cadence supérieure ne tient pas, on attendra
       // deux fois plus longtemps avant de la retenter (2 s, 4 s, 8 s… 30 s au plus)
       this._retryDelay = this._clock - this._lastRecoverAt < 3 ? Math.min(30, this._retryDelay * 2) : 2;
