@@ -1,7 +1,7 @@
 {
   "name": "catch243-web",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Catch 243 — jeu de catch congolais 3D en HTML5 (Three.js)",
   "type": "module",
   "scripts": {

@@ -160,17 +160,34 @@ Ports de `vfx.gd`, `fight_camera.gd`, et de la partie visuelle des projectiles d
 
 ### `render/quality.js`
 Profils identiques à `settings.gd` (scale, msaa, shadows, shadowSize, glow, crowd, particles,
-fog, lights, auraShell). Résolution : `renderer.setPixelRatio(devicePixelRatio * scale)`.
+fog, lights, auraShell). Résolution (v0.4.0) : **budget de pixels par niveau**
+`PIXEL_BUDGET` = [0,55 ; 0,95 ; 1,6 ; 2,2] mégapixels, via `pixelRatioFor(w, h, dpr, niveau, échelle)` :
+l'image reste nette (jamais en dessous de la taille CSS si le budget le permet) mais un écran
+1080p x2 ou un téléphone dpr 3 ne calcule plus 7 Mpx / 2,5 Mpx. `?off=budget` rétablit
+l'ancien calcul (`dpr x scale`) pour comparer. Qualité automatique (`app/auto-quality.js`) :
+baisse l'échelle seulement quand le rendu est le goulot, avant que la cadence ne baisse.
 
 ## Interface
 DOM + CSS au-dessus du canvas. HUD, commandes tactiles (joystick flottant + boutons POING, PIED,
-PRISE, SAUT, GARDE, ESQUIVE, MYSTIQUE, TRANSFO/ULTIME), menus (accueil, sélection, options, pause
-+ guide des commandes, résultats), textes en français. Clavier : WASD/ZQSD/flèches, J K L, I/Maj,
+PRISE, SAUT, GARDE, ESQUIVE, MYSTIQUE, TRANSFO/ULTIME), menus (chargement `#boot`, connexion,
+accueil, boutique — `ui/home.js` —, sélection, options, pause + guide des commandes, résultats),
+textes en français. Les menus s'affichent sur l'arène vivante (`app/menu-stage.js`, cadrage
+`right` / `select`) avec des dégradés sombres ; pas de `backdrop-filter` sur téléphone ; les
+animations CSS ne touchent que `transform` et `opacity`. Profil local (`app/profile.js` :
+pseudo, avatar, pièces gagnées en combat, achats) dans `localStorage` (`catch243.profile`). Clavier : WASD/ZQSD/flèches, J K L, I/Maj,
 U, Espace, O, P, Échap, F3. Manette via Gamepad API.
 
-## Boucle (`app/loop.js`) — version de départ fidèle à Godot
-Logique à pas fixe 60 Hz (accumulateur, `timeScale` appliqué), rendu à chaque
-`requestAnimationFrame`, **limite fixe à 60 images/s** (comme `Engine.max_fps = 60`), mode éco 30.
+## Boucle (`app/loop.js` + `app/pacer.js`)
+Logique à pas fixe 60 Hz (accumulateur, 4 pas au plus, `timeScale` appliqué), rendu interpolé.
+Version de départ : limite fixe à 60 images/s (comme `Engine.max_fps = 60`).
+Depuis v0.4.0, **régulateur de cadence** (`FramePacer`) : le rendu suit le rafraîchissement de
+l'écran (60, 75, 90, 120, 144 Hz…) sur un diviseur entier de la synchro verticale, appris
+uniquement sur les intervalles où le navigateur n'était pas occupé. Si l'appareil ne suit pas
+(taux d'images manquées > 25 %), le diviseur augmente (cadence plus basse mais régulière) ; il
+redescend quand le travail lissé repasse sous 60 % du budget, avec un délai qui double (2, 4,
+8, 16, 30 s) si la remontée échoue. `holdLoadIncrease` laisse d'abord la qualité automatique
+baisser la résolution. Mode éco : 30 images/s. Préparation au chargement : `prewarmKit` (corps,
+animations) et compilation de tous les shaders (lumières allumées et éteintes) avant le combat.
 
 ## Mesure (`perf/profiler.js`)
 ```js

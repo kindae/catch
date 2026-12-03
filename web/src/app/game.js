@@ -8,7 +8,7 @@ import { Settings } from './settings.js';
 import { Profile } from './profile.js';
 
 /** Version affichée dans le menu principal (à garder alignée avec package.json). */
-export const VERSION = '0.3.0';
+export const VERSION = '0.4.0';
 
 export const Mode = Object.freeze({ QUICK: 0, TRAINING: 1, TOURNAMENT: 2, SURVIVAL: 3, CAREER: 4 });
 
