@@ -1,6 +1,8 @@
 # Catch 243 — le catch congolais en 3D
 
-Jeu de combat / catch **100 % original** en 3D pour Android, réalisé avec **Godot 4.4** et **GDScript**.
+Jeu de combat / catch **100 % original** en 3D. Depuis la v0.4.0, le jeu tourne en **HTML5**
+(**Three.js**, dossier [`web/`](web/)) et est livré en APK Android via **Capacitor** ; le prototype
+d'origine **Godot 4.4 / GDScript** reste à la racine du dépôt.
 Mécaniques de combat inspirées des jeux de combat 3D (frame data, enchaînements, pas de côté),
 mise en scène spectaculaire (finitions sans gore), pouvoirs mystiques et transformations,
 le tout dans l'univers du catch populaire de Kinshasa.
@@ -12,13 +14,36 @@ le tout dans l'univers du catch populaire de Kinshasa.
 
 ## 📱 Télécharger l'APK de test
 
-**[⬇️ catch243-v0.2.0-arm64.apk](apk/catch243-v0.2.0-arm64.apk?raw=1)** (26 Mo, Android 5.0+, téléphones 64 bits ARM)
+**[⬇️ catch243-v0.4.0-html5.apk](apk/catch243-v0.4.0-html5.apk?raw=1)** (6,9 Mo, Android 5.1+, tous processeurs)
 
 Installation : télécharger le fichier sur le téléphone, l'ouvrir, puis autoriser
 « Installer des applications inconnues » pour le navigateur ou le gestionnaire de fichiers.
 Il s'agit d'une version de test signée avec une clé de debug.
+**Si la v0.2.0 (Godot) est installée, la désinstaller d'abord** : les deux versions portent le
+même identifiant mais pas la même clé de signature, Android refuserait la mise à jour.
 
-Version actuelle : **0.2.0 — corps CC0 et animations réelles** (voir [`docs/RAPPORT_PROTOTYPE.md`](docs/RAPPORT_PROTOTYPE.md)).
+Version actuelle : **0.4.0 — HTML5, fluidité mesurée, nouveaux menus** (voir
+[`CHANGELOG.md`](CHANGELOG.md)). Ancienne version Godot :
+[`apk/catch243-v0.2.0-arm64.apk`](apk/catch243-v0.2.0-arm64.apk?raw=1).
+
+## Version HTML5 (`web/`)
+
+```bash
+cd web
+npm install
+npm run dev          # jeu dans le navigateur (http://localhost:5173)
+npm test             # tests unitaires (logique, IA, cadence d'images, profil)
+npm run build        # version statique dans web/dist (hébergeable telle quelle)
+npm run test:e2e     # parcours complet dans Chromium (captures dans tests/e2e/out)
+node bench/bench.mjs --viewport 1280x720   # banc d'essai 60 s (voir web/bench)
+```
+
+APK Android (JDK 17, Android SDK 34) :
+
+```bash
+cd web && npm run build && npx cap sync android
+cd android && ./gradlew assembleDebug    # -> app/build/outputs/apk/debug/app-debug.apk
+```
 
 ## Contenu du prototype
 
@@ -37,9 +62,9 @@ Version actuelle : **0.2.0 — corps CC0 et animations réelles** (voir [`docs/R
 | IA simple | ✅ 4 niveaux (Facile, Normal, Difficile, Maître) |
 | Victoire / défaite | ✅ manches, chrono, K.O., tombé (1-2-3), temps écoulé, écran de résultats |
 | Bonus | garde, contre (parade), contre-attaque après esquive, immobilisation, ultime + technique de finition, entraînement, tournoi, survie, déblocage de tenues |
-| APK de test | ✅ [`apk/catch243-v0.2.0-arm64.apk`](apk/catch243-v0.2.0-arm64.apk?raw=1) (arm64-v8a, signé debug) |
+| APK de test | ✅ [`apk/catch243-v0.4.0-html5.apk`](apk/catch243-v0.4.0-html5.apk?raw=1) (HTML5 + Capacitor, signé debug) |
 
-## Lancer le projet
+## Lancer le prototype Godot
 
 1. Installer **Godot 4.4.x** (version standard, pas .NET).
 2. Ouvrir `project.godot`, puis F5.
@@ -69,7 +94,7 @@ godot --path . -- --shot=fight --advance=240 --out=capture.png   # capture d'éc
 | Pause | II | Échap | Start |
 | Afficher hitboxes | (options) | F3 | — |
 
-## Export Android
+## Export Android (prototype Godot)
 
 Le fichier `export_presets.cfg` contient deux préréglages :
 

@@ -1,6 +1,14 @@
+# (/android/ = dossier de build Android de Godot ; web/android/ = projet Capacitor, versionné)
 .godot/
 /build/
 *.tmp
 export_credentials.cfg
-android/
+/android/
 *.keystore
+
+# Capacitor : sorties de build et réglages locaux
+web/android/local.properties
+web/android/**/build/
+web/android/.gradle/
+web/android/app/src/main/assets/public/
+web/dist-oldpacer/
